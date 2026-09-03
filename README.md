@@ -20,13 +20,6 @@ npm run dev
 
 Open `http://localhost:3000`.
 
-## Verify
 
-```bash
-npm test
-npm run lint
-npx tsc --noEmit
-```
+<img width="825" height="999" alt="Screenshot 2026-09-02 at 8 46 29 PM" src="https://github.com/user-attachments/assets/fdbc6b45-cf8b-42ed-874f-780040bc603e" />
 
-`npm test` builds the production app and runs the rendered-page, game-domain,
-and history-persistence suites.
