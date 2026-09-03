@@ -27,7 +27,11 @@ import {
   type Operation,
   type Problem,
 } from "./game-domain";
-import { loadRuns, loadRunsWithStatus, saveRun } from "./game-storage";
+import {
+  loadRunsWithStatus,
+  saveRun,
+  type StorageLoadStatus,
+} from "./game-storage";
 
 type Phase = "setup" | "playing" | "results";
 type RangeGroup = "addition" | "multiplication";
@@ -251,14 +255,14 @@ function formatRunDate(isoDate: string): string {
 }
 
 function getStorageNotice(
-  status: ReturnType<typeof loadRunsWithStatus>["status"],
+  status: StorageLoadStatus,
   rejectedCount: number,
 ): string | null {
   if (status === "unavailable") {
-    return "History is unavailable in this browser. New rounds will still work.";
+    return "The leaderboard is temporarily unavailable. New rounds will still work.";
   }
   if (status === "corrupt") {
-    return "Previous runs couldn’t be loaded. New rounds will still work.";
+    return "Saved rounds couldn’t be loaded. New rounds will still work.";
   }
   if (status === "recovered") {
     return rejectedCount > 0
@@ -519,12 +523,17 @@ export default function MentalMathGame() {
   const draftValidation = useMemo(() => validateDraft(draft), [draft]);
   const selectedOperationCount = draft.operations.length;
   useEffect(() => {
-    const timerId = window.setTimeout(() => {
-      const loaded = loadRunsWithStatus();
+    let cancelled = false;
+
+    void loadRunsWithStatus().then((loaded) => {
+      if (cancelled) return;
       setRuns(loaded.runs);
       setHistoryNotice(getStorageNotice(loaded.status, loaded.rejectedCount));
-    }, 0);
-    return () => window.clearTimeout(timerId);
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -570,21 +579,21 @@ export default function MentalMathGame() {
     setLeaderboardDuration(run.duration);
     setPhase("results");
     setAnnouncement("Round complete. Your results are ready.");
+    setRuns((previousRuns) =>
+      [
+        run,
+        ...previousRuns.filter((previousRun) => previousRun.id !== run.id),
+      ].slice(0, 200),
+    );
+    setHistoryNotice(null);
 
-    if (!saveRun(run)) {
-      setRuns((previousRuns) =>
-        [
-          run,
-          ...previousRuns.filter((previousRun) => previousRun.id !== run.id),
-        ].slice(0, 200),
-      );
-      setHistoryNotice(
-        "This result is visible now, but it couldn’t be saved to your browser history.",
-      );
-    } else {
-      setRuns(loadRuns());
-      setHistoryNotice(null);
-    }
+    void saveRun(run).then((saved) => {
+      if (!saved) {
+        setHistoryNotice(
+          "This result is visible now, but it couldn’t be saved to the leaderboard.",
+        );
+      }
+    });
   }, []);
 
   useEffect(() => {

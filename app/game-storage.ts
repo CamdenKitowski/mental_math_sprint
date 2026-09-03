@@ -11,11 +11,9 @@ import type {
   Problem,
 } from "./game-domain.ts";
 
-export const RUNS_STORAGE_KEY = "arithmetic-sprint:history:v1";
 export const MAX_SAVED_RUNS = 200;
 export const MAX_SAVED_RUNS_PER_DURATION = 40;
 
-const STORAGE_VERSION = 1;
 const DURATIONS: readonly DurationSeconds[] = [30, 60, 120, 300, 600];
 const OPERATIONS = [
   "addition",
@@ -36,11 +34,6 @@ export interface LoadRunsResult {
   runs: GameRun[];
   status: StorageLoadStatus;
   rejectedCount: number;
-}
-
-interface StoredRuns {
-  version: typeof STORAGE_VERSION;
-  runs: GameRun[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -211,7 +204,7 @@ function isAnswerLog(value: unknown): value is AnswerLog {
   );
 }
 
-function isGameRun(value: unknown): value is GameRun {
+export function isGameRun(value: unknown): value is GameRun {
   if (!isRecord(value) || !isDuration(value.duration)) return false;
 
   if (!Array.isArray(value.logs) || !value.logs.every(isAnswerLog)) {
@@ -273,21 +266,11 @@ function isGameRun(value: unknown): value is GameRun {
   );
 }
 
-function getStorage(): Storage | null {
-  if (typeof window === "undefined") return null;
-
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
 function newestFirst(left: GameRun, right: GameRun): number {
   return Date.parse(right.endedAt) - Date.parse(left.endedAt);
 }
 
-function normalizeRuns(values: readonly unknown[]): {
+export function normalizeRuns(values: readonly unknown[]): {
   runs: GameRun[];
   rejectedCount: number;
 } {
@@ -345,97 +328,50 @@ function normalizeRuns(values: readonly unknown[]): {
   };
 }
 
-export function loadRunsWithStatus(): LoadRunsResult {
-  const storage = getStorage();
-  if (!storage) {
-    return { runs: [], status: "unavailable", rejectedCount: 0 };
-  }
-
-  let raw: string | null;
+export async function loadRunsWithStatus(): Promise<LoadRunsResult> {
   try {
-    raw = storage.getItem(RUNS_STORAGE_KEY);
-  } catch {
-    return { runs: [], status: "unavailable", rejectedCount: 0 };
-  }
+    const response = await fetch("/api/runs", {
+      headers: { accept: "application/json" },
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      return { runs: [], status: "unavailable", rejectedCount: 0 };
+    }
 
-  if (raw === null) {
-    return { runs: [], status: "empty", rejectedCount: 0 };
-  }
-
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    // Accept the original bare-array representation so valid entries can be
-    // retained if an early build wrote data before the v1 envelope was added.
-    const isLegacyArray = Array.isArray(parsed);
-    const values = isLegacyArray
-      ? parsed
-      : isRecord(parsed) &&
-          parsed.version === STORAGE_VERSION &&
-          Array.isArray(parsed.runs)
-        ? parsed.runs
-        : null;
-
-    if (!values) {
+    const payload: unknown = await response.json();
+    if (!isRecord(payload) || !Array.isArray(payload.runs)) {
       return { runs: [], status: "corrupt", rejectedCount: 0 };
     }
 
-    const result = normalizeRuns(values);
-    const recovered = isLegacyArray || result.rejectedCount > 0;
-
-    if (recovered) {
-      const migrated: StoredRuns = {
-        version: STORAGE_VERSION,
-        runs: result.runs,
-      };
-
-      try {
-        storage.setItem(RUNS_STORAGE_KEY, JSON.stringify(migrated));
-      } catch {
-        // Reading recovered history is still useful when storage is read-only.
-      }
-    }
-
+    const result = normalizeRuns(payload.runs);
     return {
       ...result,
-      status: recovered ? "recovered" : "ok",
+      status:
+        result.rejectedCount > 0
+          ? "recovered"
+          : result.runs.length === 0
+            ? "empty"
+            : "ok",
     };
   } catch {
-    return { runs: [], status: "corrupt", rejectedCount: 0 };
+    return { runs: [], status: "unavailable", rejectedCount: 0 };
   }
 }
 
-export function loadRuns(): GameRun[] {
-  return loadRunsWithStatus().runs;
+export async function loadRuns(): Promise<GameRun[]> {
+  return (await loadRunsWithStatus()).runs;
 }
 
-export function saveRun(run: GameRun): boolean {
+export async function saveRun(run: GameRun): Promise<boolean> {
   if (!isGameRun(run)) return false;
 
-  const storage = getStorage();
-  if (!storage) return false;
-
-  const currentRuns = loadRuns().filter((savedRun) => savedRun.id !== run.id);
-  const normalized = normalizeRuns([run, ...currentRuns]);
-  const payload: StoredRuns = {
-    version: STORAGE_VERSION,
-    runs: normalized.runs,
-  };
-
   try {
-    storage.setItem(RUNS_STORAGE_KEY, JSON.stringify(payload));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function clearRuns(): boolean {
-  const storage = getStorage();
-  if (!storage) return false;
-
-  try {
-    storage.removeItem(RUNS_STORAGE_KEY);
-    return true;
+    const response = await fetch("/api/runs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(run),
+    });
+    return response.ok;
   } catch {
     return false;
   }

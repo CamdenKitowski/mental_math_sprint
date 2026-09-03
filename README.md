@@ -7,7 +7,8 @@ ranges, choose addition, subtraction, multiplication, or division, and race a
 Every valid answer is submitted with Enter and advances to the next problem.
 Correctness stays hidden while the round is active. When time expires, the app
 shows the complete ordered problem log, including the final unanswered prompt,
-and saves the run to a duration-specific personal leaderboard in local storage.
+and saves the run to a duration-specific leaderboard in the app's D1 database,
+so scores survive browser restarts, reboots, and new app sessions.
 
 ## Run locally
 
@@ -22,4 +23,3 @@ Open `http://localhost:3000`.
 
 
 <img width="825" height="999" alt="Screenshot 2026-09-02 at 8 46 29 PM" src="https://github.com/user-attachments/assets/fdbc6b45-cf8b-42ed-874f-780040bc603e" />
-
