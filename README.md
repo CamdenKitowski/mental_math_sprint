@@ -21,5 +21,7 @@ npm run dev
 
 Open `http://localhost:3000`.
 
+The app is configured for local use. Leaderboard data is kept in the local
+`.wrangler` state directory and survives normal app restarts and reboots.
 
 <img width="825" height="999" alt="Screenshot 2026-09-02 at 8 46 29 PM" src="https://github.com/user-attachments/assets/fdbc6b45-cf8b-42ed-874f-780040bc603e" />
