@@ -587,6 +587,17 @@ kbd {
   font-size: clamp(25px, 4vw, 34px);
 }
 
+.game-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.end-round-button {
+  min-height: 54px;
+  white-space: nowrap;
+}
+
 .game-stats {
   display: flex;
   gap: 9px;
@@ -928,6 +939,12 @@ tbody tr:hover {
 
   .game-stats {
     width: 100%;
+  }
+
+  .game-toolbar-actions {
+    width: 100%;
+    flex-direction: column-reverse;
+    align-items: stretch;
   }
 
   .game-stats > div {

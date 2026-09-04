@@ -678,7 +678,7 @@ export default function MentalMathGame() {
       return;
     }
     if (parseIntegerAnswer(submittedAnswer) === null) {
-      setAnswerError("Enter a whole number, then press Enter.");
+      setAnswerError("Enter a whole number, then press Esc.");
       answerInputRef.current?.focus();
       return;
     }
@@ -706,11 +706,10 @@ export default function MentalMathGame() {
 
   const handleAnswerSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    submitCurrentAnswer();
   };
 
   const handleAnswerKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter") return;
+    if (event.key !== "Escape") return;
     event.preventDefault();
     if (event.nativeEvent.isComposing) return;
     submitCurrentAnswer();
@@ -755,6 +754,37 @@ export default function MentalMathGame() {
     if (viewedRun) startRound(viewedRun.settings);
   };
 
+  const endRound = () => {
+    if (phaseRef.current !== "playing") return;
+
+    const settings = activeSettingsRef.current;
+    phaseRef.current = "setup";
+    if (timerIdRef.current !== null) {
+      window.clearInterval(timerIdRef.current);
+      timerIdRef.current = null;
+    }
+
+    if (settings) setDraft(settingsToDraft(settings));
+    activeSettingsRef.current = null;
+    activeProblemRef.current = null;
+    answerLogsRef.current = [];
+    startedAtMsRef.current = 0;
+    problemStartedAtMsRef.current = 0;
+    deadlineMsRef.current = 0;
+    tenSecondAnnouncementRef.current = false;
+    answerRef.current = "";
+
+    setCurrentProblem(null);
+    setAnswer("");
+    setAnswerError(null);
+    setAnsweredCount(0);
+    setTimeRemaining(settings?.duration ?? DEFAULT_GAME_SETTINGS.duration);
+    setViewedRun(null);
+    setPhase("setup");
+    setAnnouncement("Round ended. Settings ready to edit.");
+    window.requestAnimationFrame(() => setupHeadingRef.current?.focus());
+  };
+
   const changeSettings = () => {
     const settings = viewedRun?.settings ?? activeSettingsRef.current;
     if (settings) setDraft(settingsToDraft(settings));
@@ -780,18 +810,28 @@ export default function MentalMathGame() {
               <p className="eyebrow">Round in progress</p>
               <h1 id="game-title">Arithmetic Sprint</h1>
             </div>
-            <dl className="game-stats">
-              <div>
-                <dt>Answered</dt>
-                <dd>{answeredCount}</dd>
-              </div>
-              <div className={timeRemaining <= 10 ? "timer urgent" : "timer"}>
-                <dt>Time left</dt>
-                <dd aria-label={`${timeRemaining} seconds remaining`}>
-                  {formatCountdown(timeRemaining)}
-                </dd>
-              </div>
-            </dl>
+            <div className="game-toolbar-actions">
+              <button
+                aria-label="End current round and return to settings"
+                className="secondary-button end-round-button"
+                onClick={endRound}
+                type="button"
+              >
+                End round
+              </button>
+              <dl className="game-stats">
+                <div>
+                  <dt>Answered</dt>
+                  <dd>{answeredCount}</dd>
+                </div>
+                <div className={timeRemaining <= 10 ? "timer urgent" : "timer"}>
+                  <dt>Time left</dt>
+                  <dd aria-label={`${timeRemaining} seconds remaining`}>
+                    {formatCountdown(timeRemaining)}
+                  </dd>
+                </div>
+              </dl>
+            </div>
           </div>
 
           <div className="problem-stage">
@@ -823,7 +863,7 @@ export default function MentalMathGame() {
                 value={answer}
               />
               <p id="answer-help" className="answer-help">
-                Press <kbd>Enter</kbd> to submit and continue.
+                Press <kbd>Esc</kbd> to submit and continue.
               </p>
               {answerError ? (
                 <p id="answer-error" className="field-error" role="alert">
@@ -1037,7 +1077,7 @@ export default function MentalMathGame() {
 
           <div className="start-row">
             <p>
-              <kbd>Enter</kbd> submits each answer
+              <kbd>Esc</kbd> submits each answer
             </p>
             <button
               aria-describedby={draftValidation.errors.length > 0 ? "settings-errors" : undefined}
