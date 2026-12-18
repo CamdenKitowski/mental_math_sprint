@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 
 const SITE_TITLE = "Arithmetic Sprint — Focused Mental Math Practice";
@@ -7,15 +6,11 @@ const SITE_DESCRIPTION =
   "Sharpen your arithmetic under pressure, review every answer, and track your best scores across timed mental math sprints.";
 const FALLBACK_ORIGIN = "http://localhost:3000";
 
-const spaceGrotesk = Space_Grotesk({
-  variable: "--font-space-grotesk",
-  subsets: ["latin"],
-});
-
-const jetBrainsMono = JetBrains_Mono({
-  variable: "--font-jetbrains-mono",
-  subsets: ["latin"],
-});
+// Fonts load from Google Fonts with a plain stylesheet link: vinext's
+// next/font/google shim emits no CSS, so the --font-* variables used in
+// globals.css are defined there and point at these families by name.
+const GOOGLE_FONTS_HREF =
+  "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap";
 
 function configuredOrigin(): URL {
   try {
@@ -82,11 +77,16 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body
-        className={`${spaceGrotesk.variable} ${jetBrainsMono.variable} antialiased`}
-      >
-        {children}
-      </body>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
+        <link rel="stylesheet" href={GOOGLE_FONTS_HREF} />
+      </head>
+      <body className="antialiased">{children}</body>
     </html>
   );
 }

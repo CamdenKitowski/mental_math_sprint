@@ -10,9 +10,12 @@ import type {
   GameRun,
   Problem,
 } from "./game-domain.ts";
+import { getRunCategory, type CategoryId } from "./categories.ts";
 
 export const MAX_SAVED_RUNS = 200;
 export const MAX_SAVED_RUNS_PER_DURATION = 40;
+/** Best runs always kept for each category within a round length. */
+export const MAX_BEST_RUNS_PER_CATEGORY = 5;
 
 const DURATIONS: readonly DurationSeconds[] = [30, 60, 120, 300, 600];
 const OPERATIONS = [
@@ -308,6 +311,16 @@ export function normalizeRuns(values: readonly unknown[]): {
     for (const run of ranked.slice(0, MAX_SAVED_RUNS_PER_DURATION / 2)) {
       keep.set(run.id, run);
     }
+    // Lower-scoring categories (e.g. Challenge) keep their own bests even when
+    // another category fills the overall top of this round length.
+    const keptPerCategory = new Map<string, number>();
+    for (const run of ranked) {
+      const categoryId = getRunCategory(run).id;
+      const kept = keptPerCategory.get(categoryId) ?? 0;
+      if (kept >= MAX_BEST_RUNS_PER_CATEGORY) continue;
+      keptPerCategory.set(categoryId, kept + 1);
+      keep.set(run.id, run);
+    }
     for (const run of recent.slice(0, MAX_SAVED_RUNS_PER_DURATION / 2)) {
       keep.set(run.id, run);
     }
@@ -320,10 +333,10 @@ export function normalizeRuns(values: readonly unknown[]): {
     rejectedCount += Math.max(0, durationRuns.length - keep.size);
   }
 
-  const sorted = keptRuns.sort(newestFirst);
-
+  // No overall recency cut: that would drop old personal bests. Each round
+  // length is already capped above (plus a few bests per category).
   return {
-    runs: sorted.slice(0, MAX_SAVED_RUNS),
+    runs: keptRuns.sort(newestFirst),
     rejectedCount,
   };
 }
@@ -360,6 +373,38 @@ export async function loadRunsWithStatus(): Promise<LoadRunsResult> {
 
 export async function loadRuns(): Promise<GameRun[]> {
   return (await loadRunsWithStatus()).runs;
+}
+
+/** One leaderboard bracket: a category at a round length. */
+export interface ClearScope {
+  categoryId: CategoryId;
+  duration: DurationSeconds;
+}
+
+/**
+ * Permanently deletes saved runs on the server: every run when `scope` is
+ * omitted, otherwise every stored run in that bracket (including ones the
+ * app isn't currently showing). Resolves to the number deleted, or null on
+ * failure.
+ */
+export async function clearRuns(scope?: ClearScope): Promise<number | null> {
+  try {
+    const response = await fetch("/api/runs", {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(
+        scope ? { category: scope.categoryId, duration: scope.duration } : { all: true },
+      ),
+    });
+    if (!response.ok) return null;
+    const payload: unknown = await response.json().catch(() => null);
+    const deleted = isRecord(payload) ? payload.deleted : undefined;
+    return typeof deleted === "number" && Number.isSafeInteger(deleted) && deleted >= 0
+      ? deleted
+      : 0;
+  } catch {
+    return null;
+  }
 }
 
 export async function saveRun(run: GameRun): Promise<boolean> {

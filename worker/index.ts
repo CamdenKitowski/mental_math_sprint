@@ -1,11 +1,14 @@
 /** Cloudflare Worker entry point for Arithmetic Sprint. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
+import { getRunCategory, type CategoryId } from "../app/categories";
+import { isDurationSeconds } from "../app/game-domain";
 import { isGameRun, normalizeRuns } from "../app/game-storage";
 
 interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement;
   all<T>(): Promise<{ results?: T[] }>;
+  first<T>(): Promise<T | null>;
   run(): Promise<unknown>;
 }
 
@@ -65,7 +68,9 @@ async function ensureLeaderboardTable(db: D1Database): Promise<void> {
 async function loadLeaderboard(db: D1Database): Promise<Response> {
   await ensureLeaderboardTable(db);
   const result = await db
-    .prepare("SELECT payload FROM game_runs ORDER BY ended_at DESC LIMIT 200")
+    // Every row is read so old personal bests are never cut off by recency;
+    // normalizeRuns decides what the app keeps showing.
+    .prepare("SELECT payload FROM game_runs ORDER BY ended_at DESC")
     .all<{ payload: string }>();
   const parsed = (result.results ?? []).flatMap(({ payload }) => {
     try {
@@ -124,15 +129,107 @@ async function saveLeaderboardRun(
   return json({ ok: true }, 201);
 }
 
+/** Rows deleted per statement, well under D1's bound-parameter limit. */
+const DELETE_CHUNK_SIZE = 50;
+
+function parseRun(payload: string) {
+  try {
+    const value: unknown = JSON.parse(payload);
+    return isGameRun(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Body is `{ "all": true }` to clear everything, or `{ "category": id,
+ * "duration": seconds }` to clear one leaderboard bracket. Matching happens
+ * here, against every stored row, so runs the app isn't currently showing are
+ * removed too. Responds with how many rows were deleted.
+ *
+ * Note: there is no auth. That's fine for this local, single-player setup;
+ * add a guard before ever hosting it for more than one person.
+ */
+async function deleteLeaderboardRuns(
+  request: Request,
+  db: D1Database,
+): Promise<Response> {
+  const raw = await request.text();
+  if (raw.length > MAX_REQUEST_LENGTH) {
+    return json({ error: "Delete request is too large." }, 413);
+  }
+
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return json({ error: "Delete request must be valid JSON." }, 400);
+  }
+
+  const body =
+    typeof value === "object" && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  const clearAll = body.all === true;
+  const bracket =
+    typeof body.category === "string" &&
+    body.category.length > 0 &&
+    body.category.length <= 300 &&
+    isDurationSeconds(body.duration)
+      ? { category: body.category as CategoryId, duration: body.duration }
+      : null;
+
+  // Require exactly one explicit scope so a malformed request never wipes history.
+  if (clearAll === (bracket !== null)) {
+    return json(
+      { error: "Send either { all: true } or { category, duration }." },
+      400,
+    );
+  }
+
+  await ensureLeaderboardTable(db);
+
+  if (clearAll) {
+    const counted = await db
+      .prepare("SELECT COUNT(*) AS total FROM game_runs")
+      .first<{ total: number }>();
+    await db.prepare("DELETE FROM game_runs").run();
+    return json({ ok: true, deleted: counted?.total ?? 0 });
+  }
+
+  const rows = await db
+    .prepare("SELECT id, payload FROM game_runs WHERE duration = ?")
+    .bind(bracket!.duration)
+    .all<{ id: string; payload: string }>();
+  const ids = (rows.results ?? []).flatMap(({ id, payload }) => {
+    const run = parseRun(payload);
+    return run && getRunCategory(run).id === bracket!.category ? [id] : [];
+  });
+
+  const statements = [];
+  for (let index = 0; index < ids.length; index += DELETE_CHUNK_SIZE) {
+    const chunk = ids.slice(index, index + DELETE_CHUNK_SIZE);
+    statements.push(
+      db
+        .prepare(`DELETE FROM game_runs WHERE id IN (${chunk.map(() => "?").join(", ")})`)
+        .bind(...chunk),
+    );
+  }
+  if (statements.length > 0) await db.batch(statements);
+
+  return json({ ok: true, deleted: ids.length });
+}
+
 async function handleLeaderboardRequest(
   request: Request,
   db: D1Database,
 ): Promise<Response> {
   if (request.method === "GET") return loadLeaderboard(db);
   if (request.method === "POST") return saveLeaderboardRun(request, db);
+  if (request.method === "DELETE") return deleteLeaderboardRuns(request, db);
   return new Response(null, {
     status: 405,
-    headers: { allow: "GET, POST" },
+    headers: { allow: "GET, POST, DELETE" },
   });
 }
 

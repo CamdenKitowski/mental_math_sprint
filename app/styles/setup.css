@@ -1,0 +1,865 @@
+/* Setup screen styles (app/setup-screen.tsx).
+ * Imported at the top of globals.css, so globals rules win at equal
+ * specificity: overrides of shared classes are scoped under .setup-form.
+ *
+ * Category colors arrive as `--cat` (set inline from app/categories.ts) and
+ * are always paired with the category's text label. */
+
+/* ---------- Motion ---------- */
+
+@keyframes setup-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes setup-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes setup-press {
+  0% {
+    transform: scale(0.96);
+  }
+  55% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes setup-check {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-20deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes setup-dot-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--tone) 55%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--tone) 0%, transparent);
+  }
+}
+
+@keyframes setup-glow-drift {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: translateX(0) scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translateX(-6%) scale(1.08);
+  }
+}
+
+/* Staggered entrance. `backwards` applies the from-state only during the delay
+ * and the run (then normal styles, incl. hover transforms, take over); with
+ * animations removed (reduced motion) everything stays visible. */
+.setup-card > .setup-header,
+.setup-presets,
+.settings-fieldset > .section-heading,
+.setup-family,
+.duration-options,
+.setup-switch,
+.setup-start-bar {
+  animation: setup-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(var(--enter-index, 0) * 60ms);
+}
+
+.setup-card > .setup-header {
+  --enter-index: 0;
+}
+
+.setup-presets {
+  --enter-index: 1;
+}
+
+.settings-fieldset > .section-heading {
+  --enter-index: 3;
+}
+
+.setup-family:nth-child(1) {
+  --enter-index: 4;
+}
+
+.setup-family:nth-child(2) {
+  --enter-index: 5;
+}
+
+.settings-fieldset > .timing-heading {
+  --enter-index: 6;
+}
+
+.duration-options {
+  --enter-index: 7;
+}
+
+.setup-switch {
+  --enter-index: 8;
+}
+
+.setup-start-bar {
+  --enter-index: 9;
+}
+
+/* ---------- Quick-start presets ---------- */
+
+.setup-presets {
+  margin-top: 30px;
+}
+
+.setup-form .setup-presets-label {
+  margin-bottom: 10px;
+}
+
+.setup-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.setup-preset {
+  --tone: var(--cat, var(--accent));
+  position: relative;
+  display: grid;
+  align-content: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 72px;
+  padding: 12px 13px 12px 16px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  color: var(--ink);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--tone) 7%, transparent), transparent 70%),
+    var(--surface-soft);
+  text-align: left;
+  cursor: pointer;
+  animation: setup-pop 360ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(120ms + var(--preset-index, 0) * 50ms);
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 220ms ease,
+    transform 180ms ease;
+}
+
+.setup-preset:nth-child(2) {
+  --preset-index: 1;
+}
+
+.setup-preset:nth-child(3) {
+  --preset-index: 2;
+}
+
+.setup-preset:nth-child(4) {
+  --preset-index: 3;
+}
+
+/* Category stripe down the left edge. */
+.setup-preset::before {
+  position: absolute;
+  inset: 10px auto 10px 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--tone);
+  opacity: 0.55;
+  content: "";
+  transition: opacity 180ms ease, inset 220ms ease, box-shadow 220ms ease;
+}
+
+.setup-preset:hover {
+  border-color: color-mix(in srgb, var(--tone) 45%, var(--line-strong));
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--tone) 18%, transparent);
+  transform: translateY(-2px);
+}
+
+.setup-preset:hover::before {
+  opacity: 1;
+}
+
+.setup-preset:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.setup-preset[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--tone) 70%, transparent);
+  background:
+    radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--tone) 22%, transparent), transparent 70%),
+    var(--surface-raised);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--tone) 22%, transparent),
+    0 10px 30px color-mix(in srgb, var(--tone) 26%, transparent);
+}
+
+.setup-preset[aria-pressed="true"]::before {
+  inset: 0 auto 0 0;
+  width: 4px;
+  border-radius: 0;
+  opacity: 1;
+  box-shadow: 0 0 14px var(--tone);
+}
+
+.setup-preset-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.setup-preset-description {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+  transition: color 180ms ease;
+}
+
+.setup-preset[aria-pressed="true"] .setup-preset-description {
+  color: var(--ink-soft);
+}
+
+/* Shared category dot (presets and start-bar badge). */
+.setup-category-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--tone) 70%, transparent);
+}
+
+.setup-preset[aria-pressed="true"] .setup-category-dot {
+  animation: setup-dot-pulse 1.8s ease-in-out infinite;
+}
+
+/* ---------- Operation families ---------- */
+
+.setup-form .selection-count {
+  flex: none;
+  max-width: none;
+  white-space: nowrap;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink-soft);
+  background: var(--surface-soft);
+}
+
+.setup-family-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.setup-family {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  transition: border-color 220ms ease, background-color 220ms ease, box-shadow 220ms ease;
+}
+
+.setup-family.is-active {
+  border-color: var(--line-strong);
+  background:
+    radial-gradient(110% 70% at 0% 0%, var(--accent-soft), transparent 65%),
+    var(--surface-soft);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
+}
+
+.setup-family-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.setup-family-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.setup-family-symbols {
+  color: var(--muted);
+  font: 13px var(--font-jetbrains-mono), monospace;
+  letter-spacing: 0.1em;
+  transition: color 220ms ease, text-shadow 220ms ease;
+}
+
+.setup-family.is-active .setup-family-symbols {
+  color: var(--accent);
+  text-shadow: 0 0 12px var(--accent-glow);
+}
+
+.setup-chip-row {
+  display: grid;
+  /* Stack the chips when the card is too narrow for "Multiplication". */
+  grid-template-columns: repeat(auto-fit, minmax(172px, 1fr));
+  gap: 8px;
+}
+
+.setup-chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 11px;
+  color: var(--ink-soft);
+  background: var(--paper);
+  cursor: pointer;
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease,
+    box-shadow 220ms ease,
+    transform 180ms ease;
+}
+
+.setup-chip:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+  color: var(--ink);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 12%, transparent);
+  transform: translateY(-1px);
+}
+
+.setup-chip:active {
+  transform: scale(0.98);
+}
+
+.setup-chip input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.setup-chip-symbol {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  color: var(--muted);
+  background: var(--surface-raised);
+  font: 600 14px var(--font-jetbrains-mono), monospace;
+  transition: background-color 180ms ease, color 180ms ease, box-shadow 220ms ease;
+}
+
+.setup-chip strong {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.setup-chip-check {
+  margin-left: auto;
+  color: transparent;
+  font-size: 12px;
+  font-weight: 700;
+  transition: color 180ms ease;
+}
+
+.setup-chip:has(input:checked) {
+  border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+  color: var(--ink);
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--accent) 14%, transparent),
+      color-mix(in srgb, var(--accent-2) 14%, transparent)
+    ),
+    var(--surface-soft);
+  box-shadow: 0 6px 22px var(--accent-glow);
+}
+
+.setup-chip:has(input:checked) .setup-chip-symbol {
+  color: var(--accent-ink);
+  background: var(--accent-gradient);
+  box-shadow: 0 0 12px var(--accent-glow);
+  animation: setup-press 300ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.setup-chip:has(input:checked) .setup-chip-check {
+  color: var(--accent);
+  animation: setup-check 260ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.setup-family-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.setup-ranges {
+  display: grid;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+  transition: opacity 220ms ease;
+}
+
+.setup-family:not(.is-active) .setup-ranges,
+.setup-family:not(.is-active) .setup-family-hint {
+  opacity: 0.5;
+}
+
+.setup-range-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.setup-range-label {
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.setup-range-inputs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.setup-range-to {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.setup-range-inputs input {
+  width: 58px;
+  min-height: 34px;
+  padding: 5px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--paper);
+  text-align: center;
+  font: 13px var(--font-jetbrains-mono), monospace;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.setup-range-inputs input:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line-strong));
+}
+
+.setup-range-inputs input:focus:not(:disabled) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft), 0 0 16px var(--accent-glow);
+}
+
+.setup-range-inputs input:disabled {
+  color: var(--muted);
+  background: var(--surface);
+  cursor: not-allowed;
+}
+
+/* ---------- Round length (shared .duration, restyled here) ---------- */
+
+.setup-form .duration {
+  border-color: var(--line);
+  background: var(--surface-soft);
+  transition:
+    color 180ms ease,
+    border-color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 220ms ease,
+    transform 180ms ease;
+}
+
+.setup-form .duration:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+  background: var(--surface-raised);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 14%, transparent);
+  transform: translateY(-2px);
+}
+
+.setup-form .duration.active {
+  color: var(--accent-ink);
+  border-color: transparent;
+  background: var(--accent-gradient);
+  box-shadow: 0 10px 28px var(--accent-glow);
+  animation: setup-press 320ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.setup-form .duration.active span {
+  color: var(--accent-ink);
+  opacity: 0.75;
+}
+
+/* ---------- Practice mode switch ---------- */
+
+.setup-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 16px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-soft);
+  cursor: pointer;
+  transition: border-color 180ms ease, box-shadow 220ms ease, background-color 220ms ease;
+}
+
+.setup-switch:hover {
+  border-color: var(--line-strong);
+}
+
+.setup-switch:has(input:checked) {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  background:
+    radial-gradient(90% 120% at 100% 50%, var(--accent-soft), transparent 60%),
+    var(--surface-soft);
+}
+
+.setup-switch input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.setup-switch-title {
+  grid-column: 1;
+  grid-row: 1;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.setup-switch-description {
+  grid-column: 1;
+  grid-row: 2;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.setup-switch-track {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--paper);
+  transition: background-color 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
+}
+
+/* Gradient fill fades in underneath so the switch can animate smoothly. */
+.setup-switch-track::before {
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  background: var(--accent-gradient);
+  opacity: 0;
+  content: "";
+  transition: opacity 220ms ease;
+}
+
+.setup-switch-thumb {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--muted);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  transition:
+    transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    width 180ms ease,
+    background-color 200ms ease;
+}
+
+.setup-switch:active .setup-switch-thumb {
+  width: 20px;
+}
+
+.setup-switch input:checked + .setup-switch-track {
+  border-color: transparent;
+  box-shadow: 0 0 16px var(--accent-glow);
+}
+
+.setup-switch input:checked + .setup-switch-track::before {
+  opacity: 1;
+}
+
+.setup-switch input:checked + .setup-switch-track .setup-switch-thumb {
+  background: var(--ink);
+  transform: translateX(18px);
+}
+
+.setup-switch:active input:checked + .setup-switch-track .setup-switch-thumb {
+  transform: translateX(14px);
+}
+
+/* ---------- Errors and notices ---------- */
+
+.setup-form .settings-errors,
+.setup-form .history-notice {
+  animation: setup-rise 260ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+/* ---------- Start row (end of the form, never sticky) ---------- */
+
+.setup-start-bar {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 28px;
+  padding-top: 22px;
+}
+
+/* Gradient hairline in place of a flat border. */
+.setup-start-bar::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    var(--line),
+    color-mix(in srgb, var(--accent) 50%, var(--line)) 70%,
+    color-mix(in srgb, var(--accent-2) 60%, var(--line))
+  );
+  content: "";
+}
+
+/* Soft glow behind the start button. */
+.setup-start-bar::after {
+  position: absolute;
+  z-index: -1;
+  right: -10px;
+  bottom: -18px;
+  width: 260px;
+  height: 90px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--accent-glow), transparent);
+  filter: blur(14px);
+  pointer-events: none;
+  content: "";
+  animation: setup-glow-drift 6s ease-in-out infinite;
+}
+
+.setup-start-bar:has(.start-button:disabled)::after {
+  opacity: 0;
+  animation: none;
+}
+
+.setup-start-summary {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.setup-start-summary p {
+  margin: 0;
+}
+
+.setup-start-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.setup-start-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setup-category-badge {
+  --tone: var(--cat, var(--cat-custom));
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px 4px 9px;
+  border: 1px solid color-mix(in srgb, var(--tone) 50%, transparent);
+  border-radius: 999px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--tone) 14%, var(--surface-soft));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--tone) 20%, transparent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  animation: setup-pop 300ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.setup-start-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.setup-form .setup-start-bar .start-button {
+  flex: none;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 720px) {
+  .setup-form .setup-start-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .setup-start-bar::after {
+    right: 50%;
+    bottom: -24px;
+    transform: translateX(50%);
+    animation: none;
+    opacity: 0.7;
+  }
+
+  .setup-start-summary {
+    grid-auto-flow: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .setup-preset-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .setup-family-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .setup-start-summary {
+    grid-auto-flow: row;
+    gap: 6px;
+  }
+
+  .setup-start-title {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+
+  .setup-start-detail {
+    white-space: normal;
+  }
+
+  .setup-range-inputs input {
+    width: 56px;
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .setup-range-label {
+    font-size: 13px;
+  }
+}
+
+@media (pointer: coarse) {
+  .setup-chip,
+  .setup-preset {
+    min-height: 48px;
+  }
+
+  .setup-range-inputs input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .setup-switch {
+    min-height: 56px;
+  }
+}
+
+/* Globals shortens animations to ~0; drop the setup ones entirely so no
+ * staggered delay leaves a section invisible, and skip hover lifts. */
+@media (prefers-reduced-motion: reduce) {
+  .setup-card > .setup-header,
+  .setup-presets,
+  .setup-preset,
+  .setup-category-dot,
+  .setup-category-badge,
+  .settings-fieldset > .section-heading,
+  .setup-family,
+  .duration-options,
+  .setup-form .duration.active,
+  .setup-chip-symbol,
+  .setup-chip-check,
+  .setup-switch,
+  .setup-form .settings-errors,
+  .setup-form .history-notice,
+  .setup-start-bar,
+  .setup-start-bar::after {
+    animation: none !important;
+  }
+
+  .setup-preset:hover,
+  .setup-preset:active,
+  .setup-chip:hover,
+  .setup-chip:active,
+  .setup-form .duration:hover {
+    transform: none;
+  }
+}

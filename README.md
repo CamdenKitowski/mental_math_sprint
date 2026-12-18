@@ -12,12 +12,15 @@ so scores survive browser restarts, reboots, and new app sessions.
 
 ## Run locally
 
-Requires Node.js 22.13 or newer.
+Requires [Bun](https://bun.sh) and Node.js 22.13 or newer (Wrangler and the
+test runner still use Node under the hood).
 
 ```bash
-npm install
-npm run dev
+bun install
+bun run dev
 ```
+
+Run the checks with `bun run lint` and `bun run test`.
 
 Open `http://localhost:3000`.
 
