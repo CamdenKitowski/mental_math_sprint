@@ -2,12 +2,13 @@
 
 import { useMemo, useState } from "react";
 import type { EightyAttempt } from "../eighty/types";
+import type { ClearScope } from "../game-storage";
 import { useNav } from "../nav";
 import Screen from "../screen";
 import { useOpenRound, useSprintStore } from "../sprint-store";
 import { Seg } from "../ui";
-import AllView from "./all-view";
 import EightyView from "./eighty-view";
+import { countOf } from "./sprint-parts";
 import SprintView from "./sprint-view";
 import { overviewOf, scoreEntries } from "./stats";
 import type { GameFilter } from "./types";
@@ -15,7 +16,6 @@ import type { GameFilter } from "./types";
 type RangeId = "10" | "30" | "all";
 
 const GAMES: readonly (readonly [GameFilter, string])[] = [
-  ["all", "Everything"],
   ["sprint", "Sprint"],
   ["eighty", "80 in 8"],
 ];
@@ -27,7 +27,6 @@ const RANGES: readonly (readonly [RangeId, string])[] = [
 ];
 
 const EMPTY_TEXT: Readonly<Record<GameFilter, string>> = {
-  all: "Finish a sprint round or an 80 in 8 quiz and your scores will show up here.",
   sprint: "Finish a sprint round and your scores will show up here.",
   eighty: "Finish an 80 in 8 quiz and this page tracks your score, accuracy and pace.",
 };
@@ -40,7 +39,7 @@ interface DashboardScreenProps {
   onClearAttempts: () => Promise<number | null>;
 }
 
-/** Scores from both games: together, or one at a time. */
+/** Rankings and progress for one game at a time. */
 export default function DashboardScreen({
   attempts,
   attemptsStatus,
@@ -48,17 +47,17 @@ export default function DashboardScreen({
   onClearAttempts,
 }: DashboardScreenProps) {
   const { navigate } = useNav();
-  const { rounds, roundsStatus } = useSprintStore();
+  const { rounds, roundsStatus, notice, clear } = useSprintStore();
   const openSavedRound = useOpenRound();
-  const [game, setGame] = useState<GameFilter>("all");
+  const [game, setGame] = useState<GameFilter>("sprint");
   const [range, setRange] = useState<RangeId>("all");
   const [openFailed, setOpenFailed] = useState(false);
   const [status, setStatus] = useState("");
 
   const shown = useMemo(() => {
     const entries = scoreEntries(
-      game === "eighty" ? [] : rounds,
-      game === "sprint" ? [] : attempts,
+      game === "sprint" ? rounds : [],
+      game === "eighty" ? attempts : [],
     );
     const ids = new Set(
       (range === "all" ? entries : entries.slice(0, Number(range))).map((entry) => entry.id),
@@ -71,28 +70,25 @@ export default function DashboardScreen({
     };
   }, [attempts, game, range, rounds]);
 
-  const feeds = [
-    ...(game === "eighty" ? [] : [{ name: "Sprint", status: roundsStatus }]),
-    ...(game === "sprint" ? [] : [{ name: "80 in 8", status: attemptsStatus }]),
-  ];
-  // Totals from one game alone would pass for both, so wait for every feed shown.
-  const loading = feeds.some((feed) => feed.status === "loading");
-  /** "Sprint", "80 in 8", "Sprint and 80 in 8" or "". */
-  const missing = feeds
-    .filter((feed) => feed.status === "unavailable")
-    .map((feed) => feed.name)
-    .join(" and ");
+  const gameName = game === "sprint" ? "Sprint" : "80 in 8";
+  const feedStatus = game === "sprint" ? roundsStatus : attemptsStatus;
+  const loading = feedStatus === "loading";
+  const missing = feedStatus === "unavailable";
 
   const openRound = async (id: string) => {
     setOpenFailed(false);
     if (!(await openSavedRound(id))) setOpenFailed(true);
   };
 
+  const clearRounds = async (scope?: ClearScope) => {
+    const deleted = await clear(scope);
+    if (deleted !== null) setStatus(`Deleted ${countOf(deleted, "round")}.`);
+    return deleted;
+  };
+
   const clearAttempts = async () => {
     const deleted = await onClearAttempts();
-    if (deleted !== null) {
-      setStatus(`Deleted ${deleted} ${deleted === 1 ? "attempt" : "attempts"}.`);
-    }
+    if (deleted !== null) setStatus(`Deleted ${countOf(deleted, "attempt")}.`);
     return deleted;
   };
 
@@ -106,7 +102,7 @@ export default function DashboardScreen({
   } else if (shown.total === 0 && missing) {
     view = (
       <div className="slab">
-        <h2>{missing} scores couldn’t be loaded</h2>
+        <h2>{gameName} scores couldn’t be loaded</h2>
         <p className="empty">Your saved scores are temporarily unavailable.</p>
         <button className="btn hot" onClick={() => window.location.reload()} type="button">
           Try again
@@ -131,27 +127,18 @@ export default function DashboardScreen({
     view = (
       <SprintView
         dayStreak={shown.dayStreak}
+        onClearRounds={clearRounds}
         onOpenRound={(id) => void openRound(id)}
         rounds={shown.rounds}
       />
     );
-  } else if (game === "eighty") {
+  } else {
     view = (
       <EightyView
         allAttempts={attempts}
         attempts={shown.attempts}
         onClearAttempts={clearAttempts}
         onReviewAttempt={onReviewAttempt}
-      />
-    );
-  } else {
-    view = (
-      <AllView
-        attempts={shown.attempts}
-        dayStreak={shown.dayStreak}
-        onOpenRound={(id) => void openRound(id)}
-        onReviewAttempt={onReviewAttempt}
-        rounds={shown.rounds}
       />
     );
   }
@@ -180,9 +167,15 @@ export default function DashboardScreen({
       <p className="dash-status" role="status">
         {status}
       </p>
+      {/* A failed save, or rounds skipped while loading. A failed load is covered below. */}
+      {notice && game === "sprint" && roundsStatus === "ok" ? (
+        <p className="dash-status" role="status">
+          {notice}
+        </p>
+      ) : null}
       {missing && shown.total > 0 ? (
         <p className="empty" role="status">
-          Saved {missing} scores couldn’t be loaded, so they are missing from this page.
+          Saved {gameName} scores couldn’t be loaded, so they are missing from this page.
         </p>
       ) : null}
       {openFailed ? (

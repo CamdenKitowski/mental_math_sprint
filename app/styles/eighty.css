@@ -10,7 +10,6 @@
 
 .eighty .start { width: 100%; margin-top: var(--s4); }
 .eighty > .notice { position: relative; }   /* above the slab's shadow */
-.eighty > .link { justify-self: start; min-height: 44px; }
 
 /* ---------- Smaller windows ---------- */
 @media (max-width: 47.5em) { .eighty { min-height: 0; padding-top: var(--s6); } }

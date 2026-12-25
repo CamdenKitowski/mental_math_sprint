@@ -19,13 +19,12 @@ function usesRangeGroup(operations: readonly Operation[], group: RangeGroup): bo
 }
 
 /**
- * A round's category is decided by its operations and number ranges (not its
- * length), so scores are only ever compared against the same kind of round.
+ * A round's category is the kind of round it was, not its length.
  *
- * Settings that match a preset get that preset's id. Any other setup gets its
- * own `custom:<operations>:<ranges>` id (e.g. addition-only drills), so two
- * different custom setups are never ranked together. Plain `"custom"` is only
- * used when settings are incomplete (e.g. while the setup form is invalid).
+ * Settings that match a preset get that preset's id. Any other setup is grouped
+ * by its operations alone as `custom:<operations>`, whatever its number ranges.
+ * Plain `"custom"` is only used when settings are incomplete (e.g. while the
+ * setup form is invalid).
  */
 export type PresetCategoryId = "classic" | "times-tables" | "challenge";
 export type CategoryId =
@@ -88,21 +87,6 @@ export const ROUND_CATEGORIES: readonly RoundCategory[] = [
 const CATEGORY_BY_ID = new Map(ROUND_CATEGORIES.map((category) => [category.id, category]));
 const GENERIC_CUSTOM = CATEGORY_BY_ID.get("custom")!;
 
-const RANGE_GROUPS: readonly RangeGroup[] = ["addition", "multiplication"];
-
-function encodeRange(range: NumberRange): string {
-  return `${range.min}_${range.max}`;
-}
-
-function decodeRange(text: string): NumberRange | null {
-  const match = /^(-?\d+)_(-?\d+)$/.exec(text);
-  return match ? { min: Number(match[1]), max: Number(match[2]) } : null;
-}
-
-function formatRange(range: NumberRange): string {
-  return range.min === range.max ? `${range.min}` : `${range.min}–${range.max}`;
-}
-
 function customLabel(operations: readonly Operation[]): string {
   const has = (operation: Operation) => operations.includes(operation);
   if (operations.length === 1) return OPERATION_LABELS[operations[0]];
@@ -111,80 +95,47 @@ function customLabel(operations: readonly Operation[]): string {
   return `${operations.map((operation) => OPERATION_SYMBOLS[operation]).join(" ")} mix`;
 }
 
-function customCategory(
-  operations: readonly Operation[],
-  ranges: Partial<Record<RangeGroup, { left: NumberRange; right: NumberRange }>>,
-): RoundCategory {
+function customCategory(operations: readonly Operation[]): RoundCategory {
   const ordered = OPERATIONS.filter((operation) => operations.includes(operation));
-  const used = RANGE_GROUPS.filter((group) => usesRangeGroup(ordered, group) && ranges[group]);
-  const id = `custom:${ordered.join(",")}:${used
-    .map((group) => `${group}=${encodeRange(ranges[group]!.left)},${encodeRange(ranges[group]!.right)}`)
-    .join(";")}` as const;
-  const description = used
-    .map((group) => {
-      const { left, right } = ranges[group]!;
-      return `${formatRange(left)} ${group === "addition" ? "+" : "×"} ${formatRange(right)}`;
-    })
-    .join(" · ");
-
+  if (ordered.length === 0) return GENERIC_CUSTOM;
   return {
-    id,
+    id: `custom:${ordered.join(",")}`,
     label: customLabel(ordered),
-    description: description || GENERIC_CUSTOM.description,
+    description: GENERIC_CUSTOM.description,
     preset: null,
   };
 }
 
 const MISSED_PREFIX = "missed:";
 
+/** Whether a category is for rounds that replay missed problems. */
+export function isMissedCategory(id: CategoryId): boolean {
+  return id.startsWith(MISSED_PREFIX);
+}
+
 /** The category for rounds that replay one section's misses, or all of them. */
 function missedCategory(section: string): RoundCategory {
   const source = section === "all" ? null : getCategory(section as CategoryId);
   return {
-    id: `missed:${section}`,
+    id: `missed:${source?.id ?? "all"}`,
     label: `Missed · ${source?.label ?? "All combined"}`,
     description: source?.description ?? "Missed problems from every section",
     preset: null,
   };
 }
 
-/** Looks up any category id, including generated `custom:` and `missed:` ids. */
+/**
+ * Looks up any category id, including generated `custom:` and `missed:` ids.
+ * Saved rounds can hold older custom ids that end in number ranges
+ * (`custom:addition:addition=1_10,1_10`); those resolve to the current category.
+ */
 export function getCategory(id: CategoryId): RoundCategory {
   const known = CATEGORY_BY_ID.get(id);
   if (known) return known;
-  if (id.startsWith(MISSED_PREFIX)) return missedCategory(id.slice(MISSED_PREFIX.length));
+  if (isMissedCategory(id)) return missedCategory(id.slice(MISSED_PREFIX.length));
 
-  const match = /^custom:([a-z,]+):(.*)$/.exec(id);
-  if (!match) return GENERIC_CUSTOM;
-  const operations = match[1]
-    .split(",")
-    .filter((operation): operation is Operation => OPERATIONS.includes(operation as Operation));
-  const ranges: Partial<Record<RangeGroup, { left: NumberRange; right: NumberRange }>> = {};
-  for (const part of match[2] ? match[2].split(";") : []) {
-    const [group, pair = ""] = part.split("=");
-    const [left, right] = pair.split(",").map(decodeRange);
-    if ((group === "addition" || group === "multiplication") && left && right) {
-      ranges[group] = { left, right };
-    }
-  }
-  return operations.length > 0 ? customCategory(operations, ranges) : GENERIC_CUSTOM;
-}
-
-/**
- * Labels for showing several categories side by side. Two custom setups can
- * share a name (e.g. Addition 1–10 vs 2–100), so those also show their ranges.
- */
-export function categoryDisplayLabels(
-  categories: readonly RoundCategory[],
-): Map<CategoryId, string> {
-  return new Map(
-    categories.map((category) => [
-      category.id,
-      categories.some((other) => other.id !== category.id && other.label === category.label)
-        ? `${category.label} · ${category.description}`
-        : category.label,
-    ]),
-  );
+  const [prefix, operations = ""] = id.split(":");
+  return prefix === "custom" ? customCategory(operations.split(",") as Operation[]) : GENERIC_CUSTOM;
 }
 
 function sameRange(a: NumberRange, b: NumberRange): boolean {
@@ -216,36 +167,10 @@ export function getCategoryForSettings(
   return (
     ROUND_CATEGORIES.find(
       (category) => category.preset && matchesCategoryPreset(settings, category.preset),
-    ) ?? customCategory(settings.operations, settings.ranges)
+    ) ?? customCategory(settings.operations)
   );
 }
 
 export function getRunCategory(run: GameRun): RoundCategory {
   return getCategoryForSettings(run.settings);
-}
-
-/**
- * Categories to offer as leaderboard filters: every preset, then each custom
- * setup and missed-problems section with saved runs (most-played first). `include` keeps a selected
- * category listed even when it currently has no runs.
- */
-export function listLeaderboardCategories(
-  runs: readonly GameRun[],
-  include?: CategoryId,
-): RoundCategory[] {
-  const presets = ROUND_CATEGORIES.filter((category) => category.preset);
-  const customCounts = new Map<CategoryId, number>();
-  for (const run of runs) {
-    const category = getRunCategory(run);
-    if (!category.preset) {
-      customCounts.set(category.id, (customCounts.get(category.id) ?? 0) + 1);
-    }
-  }
-  if (include && !presets.some((category) => category.id === include) && include !== "custom") {
-    customCounts.set(include, customCounts.get(include) ?? 0);
-  }
-  const customs = [...customCounts.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map(([id]) => getCategory(id));
-  return [...presets, ...customs];
 }

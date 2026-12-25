@@ -1,6 +1,4 @@
 import type { KeyboardEvent, RefObject } from "react";
-import type { CategoryId } from "./categories";
-import type { ClearScope } from "./game-storage";
 import type { DurationSeconds, GameRun, GameSettings, Problem } from "./game-domain";
 import type { MissedEntry, MissedSection } from "./missed-problems";
 import type { DraftValidation, SettingsDraft } from "./settings-draft";
@@ -27,9 +25,9 @@ export interface SetupScreenProps {
   onStart: (settings: GameSettings) => void;
 }
 
-/** Outcome of the answer just given: "Right" flies past, "Wrong" shatters. */
+/** Outcome of the answer just given: a green flash for "Right", red for "Wrong". */
 export interface AnswerFeedback {
-  /** Unique per answer, so the effect plays every time. */
+  /** Unique per answer, so the flash plays every time. */
   id: string;
   correct: boolean;
 }
@@ -65,22 +63,4 @@ export interface ResultsScreenProps {
   historyNotice: string | null;
   onChangeSettings: () => void;
   onPlayAgain: () => void;
-}
-
-/** Props for app/scores-screen.tsx (default export ScoresScreen). */
-export interface ScoresScreenProps {
-  /** Rankings are per category *and* round length. */
-  category: CategoryId;
-  onCategoryChange: (category: CategoryId) => void;
-  duration: DurationSeconds;
-  historyNotice: string | null;
-  onDurationChange: (duration: DurationSeconds) => void;
-  /**
-   * Permanently deletes runs on the server: everything when `scope` is
-   * omitted, otherwise the whole bracket (category + duration). Resolves to
-   * the number of rounds deleted, or null on failure. Confirm with the player first.
-   */
-  onClearHistory: (scope?: ClearScope) => Promise<number | null>;
-  /** Every saved run on this device (all durations), newest first. */
-  runs: readonly GameRun[];
 }

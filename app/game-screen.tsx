@@ -1,13 +1,10 @@
 "use client";
 
-import { useLayoutEffect, useRef, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { formatCountdown } from "./format";
 import type { Operation, Problem } from "./game-domain";
-import { flyPast, fromDepth, shatter } from "./motion";
-import { scene } from "./scene/scene";
 import Screen from "./screen";
 import type { GameScreenProps } from "./screen-types";
-import { CrossIcon, TickIcon } from "./ui";
 
 const URGENT_SECONDS = 10;
 
@@ -43,32 +40,9 @@ export default function GameScreen({
   onEndRound,
   feedback,
 }: GameScreenProps) {
-  const problemRef = useRef<HTMLDivElement>(null);
-  const shownTextRef = useRef("");
   const urgent = timeRemaining <= URGENT_SECONDS;
   const text = problemText(problem);
   const outcome = feedback && (feedback.correct ? "Right" : "Wrong");
-
-  // `feedback` is a dependency because a missed-problems round can deal the
-  // same problem twice in a row.
-  useLayoutEffect(() => {
-    const element = problemRef.current;
-    if (!element) return;
-    const outgoing = shownTextRef.current;
-    shownTextRef.current = text;
-
-    if (feedback) {
-      // The page already shows the next problem, so the copy gets the old one back.
-      const prepare = (copy: HTMLElement) => {
-        copy.textContent = outgoing;
-        copy.style.setProperty("--n", String(widthInChars(outgoing)));
-      };
-      if (feedback.correct) flyPast(element, { prepare });
-      else shatter(element, { prepare });
-      scene.step(feedback.correct);
-    }
-    fromDepth(element);
-  }, [feedback, text]);
 
   return (
     <Screen labelledBy="round-title" live name="play" title="Round" urgent={urgent}>
@@ -100,17 +74,17 @@ export default function GameScreen({
       </div>
 
       <div className="arena">
-        <div
-          aria-hidden="true"
-          className={`verdict${feedback ? (feedback.correct ? " yes" : " no") : ""}`}
-        >
-          {feedback ? feedback.correct ? <TickIcon /> : <CrossIcon /> : null}
-          {outcome}
-        </div>
+        {/* A new element per answer, so the flash plays every time. */}
+        {feedback ? (
+          <div
+            aria-hidden="true"
+            className={`flash ${feedback.correct ? "yes" : "no"}`}
+            key={feedback.id}
+          />
+        ) : null}
         <div aria-hidden="true" className="flight">
           <div
             className="prob"
-            ref={problemRef}
             style={{ "--n": widthInChars(text) } as CSSProperties}
           >
             {text}

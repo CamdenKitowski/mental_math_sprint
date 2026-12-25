@@ -39,7 +39,7 @@ const LOG_FILTERS = [
 
 const STATUS_MARKS: Readonly<Record<AnswerStatus, ReactElement>> = {
   correct: (
-    <span className="state">
+    <span className="state good">
       <TickIcon />
       Right
     </span>
@@ -129,10 +129,14 @@ interface ResultTableProps {
   titleId: string;
   columns: readonly Column[];
   rows: readonly ReactElement[];
+  /** Keeps the last row in view when a long table is cut short. */
+  keepLast?: boolean;
 }
 
-function ResultTable({ titleId, columns, rows }: ResultTableProps) {
+function ResultTable({ titleId, columns, rows, keepLast = false }: ResultTableProps) {
   const [showAll, setShowAll] = useState(false);
+  const hiddenCount = rows.length - ROW_LIMIT - (keepLast ? 1 : 0);
+  const cut = hiddenCount > 0 && !showAll;
   return (
     <>
       <div className="scroll">
@@ -146,10 +150,22 @@ function ResultTable({ titleId, columns, rows }: ResultTableProps) {
               ))}
             </tr>
           </thead>
-          <tbody>{showAll ? rows : rows.slice(0, ROW_LIMIT)}</tbody>
+          <tbody>
+            {cut ? rows.slice(0, ROW_LIMIT) : rows}
+            {cut && keepLast ? (
+              <>
+                <tr>
+                  <td className="note" colSpan={columns.length}>
+                    {hiddenCount} more not shown
+                  </td>
+                </tr>
+                {rows[rows.length - 1]}
+              </>
+            ) : null}
+          </tbody>
         </table>
       </div>
-      {rows.length > ROW_LIMIT ? (
+      {hiddenCount > 0 ? (
         <button
           aria-expanded={showAll}
           className="btn show-all"
@@ -169,13 +185,14 @@ function MissedSlab({ run, mistakes }: { run: GameRun; mistakes: readonly Answer
       <h2 id="missed-title">Missed</h2>
       {mistakes.length > 0 ? (
         <ResultTable
-          columns={[["Problem"], ["You put", "n"], ["Answer", "n"]]}
+          columns={[["Problem"], ["You put", "n"], ["Answer", "n"], ["Time", "n"]]}
           titleId="missed-title"
           rows={mistakes.map((log) => (
             <tr key={log.id}>
               <td className="strong sum">{withMinus(log.problem.prompt)}</td>
               <td className="n bad">{givenAnswer(log)}</td>
               <td className="n">{withMinus(log.problem.answer)}</td>
+              <td className="n">{formatResponseTime(log.responseTimeMs)}</td>
             </tr>
           ))}
         />
@@ -195,13 +212,14 @@ function SlowestSlab({ logs }: { logs: readonly AnswerLog[] }) {
       <h2 id="slowest-title">Slowest correct answers</h2>
       {slowest.length > 0 ? (
         <ResultTable
-          columns={[["Problem"], ["Answer", "n"], ["Time", "n"]]}
+          columns={[["Problem"], ["You put", "n"], ["Answer", "n"], ["Time", "n"]]}
           titleId="slowest-title"
           rows={slowest.map((log) => (
             <tr key={log.id}>
               <td className="strong sum">{withMinus(log.problem.prompt)}</td>
+              <td className="n">{givenAnswer(log)}</td>
               <td className="n">{withMinus(log.problem.answer)}</td>
-              <td className="n">{formatResponseTime(log.responseTimeMs)}</td>
+              <td className="n slow">{formatResponseTime(log.responseTimeMs)}</td>
             </tr>
           ))}
         />
@@ -239,6 +257,8 @@ function OperationsSlab({ logs }: { logs: readonly AnswerLog[] }) {
 
 function ProblemLog({ logs, mistakeCount }: { logs: readonly AnswerLog[]; mistakeCount: number }) {
   const [filter, setFilter] = useState<LogFilter>("all");
+  /** The round's slowest correct answers, as listed above the log. */
+  const slowest = new Set(getSlowestCorrect(logs));
   const rows = logs
     .map((log, index) => ({ log, number: index + 1 }))
     .filter(({ log }) => filter === "all" || log.status === "incorrect");
@@ -257,6 +277,8 @@ function ProblemLog({ logs, mistakeCount }: { logs: readonly AnswerLog[]; mistak
       {rows.length > 0 ? (
         <ResultTable
           columns={[["#"], ["Problem"], ["You put", "n"], ["Answer", "n"], ["Time", "n"], ["Result"]]}
+          // The problem on screen when time ran out.
+          keepLast={rows[rows.length - 1].log.status === "unanswered"}
           key={filter}
           titleId="log-title"
           rows={rows.map(({ log, number }) => (
@@ -265,7 +287,9 @@ function ProblemLog({ logs, mistakeCount }: { logs: readonly AnswerLog[]; mistak
               <td className="strong sum">{withMinus(log.problem.prompt)}</td>
               <td className="n">{givenAnswer(log)}</td>
               <td className="n">{withMinus(log.problem.answer)}</td>
-              <td className="n">{formatResponseTime(log.responseTimeMs)}</td>
+              <td className={slowest.has(log) ? "n slow" : "n"}>
+                {formatResponseTime(log.responseTimeMs)}
+              </td>
               <td>{STATUS_MARKS[log.status]}</td>
             </tr>
           ))}

@@ -5,7 +5,7 @@ import { OPERATION_LABELS, OPERATION_SYMBOLS } from "../game-domain";
 import { formatPercent, formatResponseTime } from "../format";
 import type { OperationTotals } from "./types";
 
-/** Pieces the Everything and Sprint views share. */
+/** Pieces the dashboard views share. */
 
 export const COLLAPSED_ROWS = 10;
 

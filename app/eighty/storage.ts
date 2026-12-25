@@ -85,10 +85,10 @@ export function loadEightySettings(): EightySettings {
     const parsed: unknown = JSON.parse(raw);
     if (
       isRecord(parsed) &&
-      (parsed.wrongPenalty === 1 || parsed.wrongPenalty === 2) &&
-      typeof parsed.allowSkip === "boolean"
+      (parsed.wrongPenalty === 1 || parsed.wrongPenalty === 2)
     ) {
-      return { wrongPenalty: parsed.wrongPenalty, allowSkip: parsed.allowSkip };
+      // Older versions also stored a skipping choice here, which no longer exists.
+      return { ...DEFAULT_EIGHTY_SETTINGS, wrongPenalty: parsed.wrongPenalty };
     }
     return DEFAULT_EIGHTY_SETTINGS;
   } catch {
@@ -100,10 +100,7 @@ export function saveEightySettings(settings: EightySettings): void {
   try {
     window.localStorage.setItem(
       SETTINGS_KEY,
-      JSON.stringify({
-        wrongPenalty: settings.wrongPenalty,
-        allowSkip: settings.allowSkip,
-      }),
+      JSON.stringify({ wrongPenalty: settings.wrongPenalty }),
     );
   } catch {
     // Private browsing or a full quota: settings are a convenience only.

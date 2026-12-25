@@ -1,5 +1,5 @@
 // `.ts` extensions so Node's test runner can import this.
-import { ROUND_CATEGORIES, getRunCategory, type CategoryId } from "./categories.ts";
+import { ROUND_CATEGORIES, getCategory, getRunCategory, type CategoryId } from "./categories.ts";
 import { createDomainId, type DurationSeconds, type GameRun, type Problem } from "./game-domain.ts";
 
 /** One wrong answer from a saved round. */
@@ -40,7 +40,9 @@ export function missedEntriesFromRun(run: GameRun): MissedEntry[] {
             problem: log.problem,
             givenAnswer: log.rawAnswer?.trim() || String(log.userAnswer ?? "—"),
             missedAtMs: log.answeredAtMs ?? Date.parse(run.endedAt),
-            categoryId: (log.problem.section as CategoryId | undefined) ?? runCategoryId,
+            categoryId: log.problem.section
+              ? getCategory(log.problem.section as CategoryId).id
+              : runCategoryId,
             runCategoryId,
             duration: run.duration,
           },

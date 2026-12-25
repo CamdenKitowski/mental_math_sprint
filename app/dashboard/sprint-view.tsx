@@ -1,9 +1,11 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import BarChart from "../charts/bar-chart";
 import { OPERATION_LABELS, type Operation } from "../game-domain";
-import { formatPercent, formatResponseTime, formatRunDate, formatShortDate } from "../format";
+import { formatPercent, formatResponseTime, formatShortDate } from "../format";
+import { useSprintStore } from "../sprint-store";
+import ClearRounds from "./clear-rounds";
 import {
   COLLAPSED_ROWS,
   Kpis,
@@ -15,8 +17,16 @@ import {
   formatAccuracy,
   formatPracticeTime,
 } from "./sprint-parts";
-import { operationTotals, overviewOf, scoreEntries, sprintBrackets } from "./stats";
-import type { OperationTotals, ScoreEntry, SprintBracket, SprintViewProps } from "./types";
+import SprintScores from "./sprint-scores";
+import {
+  bracketOnShow,
+  operationTotals,
+  overviewOf,
+  rankedBrackets,
+  scoreEntries,
+  sprintBrackets,
+} from "./stats";
+import type { OperationTotals, ScoreEntry, SprintViewProps } from "./types";
 
 /** Verbs fit under the narrow bars. */
 const SHORT_LABELS: Readonly<Record<Operation, string>> = {
@@ -25,88 +35,6 @@ const SHORT_LABELS: Readonly<Record<Operation, string>> = {
   multiplication: "Multiply",
   division: "Divide",
 };
-
-/** More bars than this are too thin to read or tap on a phone. */
-const CHART_ROUNDS = 60;
-
-const toSeconds = (milliseconds: number) => milliseconds / 1000;
-
-function ScoreOverTime({ brackets }: { brackets: readonly SprintBracket[] }) {
-  const selectId = useId();
-  const [picked, setPicked] = useState<string | null>(null);
-  // The picked one can be missing from a shorter range.
-  const bracket = brackets.find(({ key }) => key === picked) ?? brackets[0];
-  const { rounds, best, latest } = bracket;
-  const average = Math.round(bracket.averageScore);
-  // Only the bars are limited: best and average still count every round in range.
-  const drawn = rounds.slice(-CHART_ROUNDS);
-  const capped = drawn.length < rounds.length;
-  const drawnText = `${capped ? "the latest " : ""}${countOf(drawn.length, "round")}`;
-  const timed = drawn.filter((round) => round.averageResponseTimeMs !== null);
-
-  return (
-    <section className="slab c8">
-      <div className="head">
-        <div>
-          <h2>Score over time</h2>
-          <p>
-            {capped
-              ? `Correct answers in your latest ${CHART_ROUNDS} rounds. The dashed line is your average over all ${rounds.length.toLocaleString()} rounds: ${average}.`
-              : `Correct answers in each round. The dashed line is your average, ${average}.`}
-          </p>
-        </div>
-        <div className="picker">
-          <label className="note" htmlFor={selectId}>
-            Category and length
-          </label>
-          <span className="pick">
-            <select
-              id={selectId}
-              onChange={(event) => setPicked(event.target.value)}
-              value={bracket.key}
-            >
-              {brackets.map(({ key, label, rounds: played }) => (
-                <option key={key} value={key}>
-                  {label} ({countOf(played.length, "round")})
-                </option>
-              ))}
-            </select>
-          </span>
-        </div>
-      </div>
-      <BarChart
-        average={bracket.averageScore}
-        height={270}
-        rows={drawn.map((round) => ({
-          key: round.id,
-          label: formatShortDate(round.endedAt),
-          segments: [[round.score, "right"]],
-          tip: `${formatRunDate(round.endedAt)}\n${round.score} correct, ${round.incorrect} wrong\n${formatAccuracy(round)} accuracy`,
-        }))}
-        showValues
-        summary={`Scores in ${drawnText} of ${bracket.label}. Best ${best.score}, average ${average}, latest ${latest.score}${capped ? `, over all ${countOf(rounds.length, "round")}` : ""}.`}
-        xTitle="Round date"
-        yTitle="Correct answers"
-      />
-      <h3>Time per answer</h3>
-      <BarChart
-        height={280}
-        rows={timed.map((round) => ({
-          key: round.id,
-          label: formatShortDate(round.endedAt),
-          segments: [[toSeconds(round.averageResponseTimeMs!), "right"]],
-          over: toSeconds(round.averageResponseTimeMs!).toFixed(1),
-          tip: `${formatRunDate(round.endedAt)}\n${formatResponseTime(round.averageResponseTimeMs)} average`,
-        }))}
-        showValues
-        summary={`Average seconds per answer in ${drawnText} of ${bracket.label}.`}
-        unit="s"
-        xTitle="Round date"
-        yTitle="Average time"
-      />
-    </section>
-  );
-}
 
 function OperationTimes({ totals }: { totals: readonly OperationTotals[] }) {
   const timed = totals.filter((total) => total.averageResponseTimeMs !== null);
@@ -119,8 +47,8 @@ function OperationTimes({ totals }: { totals: readonly OperationTotals[] }) {
         rows={timed.map(({ operation, answered, averageResponseTimeMs }) => ({
           key: operation,
           label: SHORT_LABELS[operation],
-          segments: [[toSeconds(averageResponseTimeMs!), "right"]],
-          over: toSeconds(averageResponseTimeMs!).toFixed(1),
+          segments: [[averageResponseTimeMs! / 1000, "right"]],
+          over: (averageResponseTimeMs! / 1000).toFixed(1),
           tip: `${OPERATION_LABELS[operation]}\n${formatResponseTime(averageResponseTimeMs)} average\n${countOf(answered, "answer")}`,
         }))}
         showValues
@@ -180,7 +108,7 @@ function RoundHistory({ entries, onOpenRound }: HistoryProps) {
   };
 
   return (
-    <section className="slab c6">
+    <section className="slab c8 side">
       <div className="head">
         <div>
           <h2>Round history</h2>
@@ -218,17 +146,27 @@ function RoundHistory({ entries, onOpenRound }: HistoryProps) {
   );
 }
 
-export default function SprintView({ rounds, dayStreak, onOpenRound }: SprintViewProps) {
+export default function SprintView({
+  rounds,
+  dayStreak,
+  onOpenRound,
+  onClearRounds,
+}: SprintViewProps) {
+  const { pickedBracket } = useSprintStore();
   const [allBests, setAllBests] = useState(false);
   const { entries, overview, operations, brackets } = useMemo(() => {
     const entries = scoreEntries(rounds, []);
     return {
       entries,
       overview: overviewOf(entries),
-      operations: operationTotals(rounds, []),
+      operations: operationTotals(rounds),
       brackets: sprintBrackets(rounds),
     };
   }, [rounds]);
+  const ranked = useMemo(() => rankedBrackets(brackets), [brackets]);
+  const bracket = bracketOnShow(ranked, pickedBracket);
+  // With only missed rounds there is no ranking, but they can still be cleared.
+  const clearable = bracket ?? bracketOnShow(brackets, null);
 
   return (
     <>
@@ -243,17 +181,20 @@ export default function SprintView({ rounds, dayStreak, onOpenRound }: SprintVie
         ]}
         lead={["Correct answers", overview.correct.toLocaleString()]}
       />
+      {bracket ? (
+        <SprintScores bracket={bracket} brackets={ranked} onOpenRound={onOpenRound} />
+      ) : null}
       <div className="dash">
-        {brackets.length > 0 ? <ScoreOverTime brackets={brackets} /> : null}
-
-        <section className="slab c4">
+        <section className="slab c4 side">
           <h2>Operations</h2>
           <p>Accuracy over every sprint in this range.</p>
           <OperationList totals={operations} />
           <OperationTimes totals={operations} />
         </section>
 
-        <section className="slab c6 bests">
+        <RoundHistory entries={entries} onOpenRound={onOpenRound} />
+
+        <section className="slab c12">
           <div className="head">
             <div>
               <h2>Personal bests</h2>
@@ -290,9 +231,8 @@ export default function SprintView({ rounds, dayStreak, onOpenRound }: SprintVie
           </ScoreTable>
           <ShowAll count={brackets.length} expanded={allBests} onChange={setAllBests} />
         </section>
-
-        <RoundHistory entries={entries} onOpenRound={onOpenRound} />
       </div>
+      {clearable ? <ClearRounds bracket={clearable} onClearRounds={onClearRounds} /> : null}
     </>
   );
 }

@@ -25,7 +25,6 @@ export const FIELD_X = 26;
 
 export const PLACES: Readonly<Record<ScenePlace, Place>> = {
   sprint: { pos: [0, 0, 12], look: [0, 0, 0], shift: 0, dim: 1, alive: true, fixed: true },
-  scores: { pos: [9, 2.2, 10], look: [0, 0.6, 0], shift: 0, dim: 0.55 },
   missed: { pos: [-9, 2.2, 10], look: [0, 0.6, 0], shift: 0, dim: 0.55 },
   results: { pos: [-6, 5.4, 18], look: [0, 0.5, 0], shift: 0.3, dim: 0.5 },
   play: { pos: [0, 0, -6], look: [0, 0, -20], shift: 0, dim: 1, fixed: true },

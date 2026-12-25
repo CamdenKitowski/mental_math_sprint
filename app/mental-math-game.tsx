@@ -22,7 +22,7 @@ import {
   type GameSettings,
   type Problem,
 } from "./game-domain";
-import { getCategoryForSettings, getRunCategory, type CategoryId } from "./categories";
+import { getCategory, type CategoryId } from "./categories";
 import { useFocusMode } from "./focus-mode";
 import { durationLabel } from "./format";
 import GameScreen from "./game-screen";
@@ -42,7 +42,6 @@ import {
   validateDraft,
   type SettingsDraft,
 } from "./settings-draft";
-import ScoresScreen from "./scores-screen";
 import SetupScreen from "./setup-screen";
 import { useSprintStore } from "./sprint-store";
 
@@ -50,7 +49,7 @@ type Phase = "idle" | "playing";
 
 export default function MentalMathGame() {
   const { route, navigate } = useNav();
-  const { runs, missedEntries, notice, viewedRun, latestRunId, viewRun, finishRun, clear } =
+  const { runs, missedEntries, notice, viewedRun, latestRunId, viewRun, finishRun } =
     useSprintStore();
   const [phase, setPhase] = useState<Phase>("idle");
   const [draft, setDraft] = useState<SettingsDraft>(() =>
@@ -75,10 +74,6 @@ export default function MentalMathGame() {
   const [missedDuration, setMissedDuration] = useState<DurationSeconds>(
     DEFAULT_GAME_SETTINGS.duration,
   );
-  const [leaderboardDuration, setLeaderboardDuration] =
-    useState<DurationSeconds>(DEFAULT_GAME_SETTINGS.duration);
-  const [leaderboardCategory, setLeaderboardCategory] =
-    useState<CategoryId>("classic");
   const [announcement, setAnnouncement] = useState("");
 
   const answerInputRef = useRef<HTMLInputElement>(null);
@@ -110,9 +105,7 @@ export default function MentalMathGame() {
       const lastSettings = loadLastSettings();
       if (lastSettings) {
         setDraft(settingsToDraft(lastSettings));
-        setLeaderboardDuration(lastSettings.duration);
         setMissedDuration(lastSettings.duration);
-        setLeaderboardCategory(getCategoryForSettings(lastSettings).id);
       }
     });
 
@@ -155,8 +148,6 @@ export default function MentalMathGame() {
     setAnswer("");
     setAnswerError(null);
     setFeedback(null);
-    setLeaderboardDuration(run.duration);
-    setLeaderboardCategory(getRunCategory(run).id);
     setPhase("idle");
     setAnnouncement("Round complete. Your results are ready.");
     // Back can change the page behind a running round; its results are on Sprint.
@@ -324,7 +315,8 @@ export default function MentalMathGame() {
     }
     // Use the log as it is now; if it has been cleared, repeat this round's problems.
     startMissedRound(
-      settings.missed as MissedSection,
+      // Older rounds can hold a section id from before ranges were grouped.
+      settings.missed === "all" ? "all" : getCategory(settings.missed as CategoryId).id,
       settings.duration,
       logs.map((log) => log.problem),
     );
@@ -387,18 +379,6 @@ export default function MentalMathGame() {
         onSubmit={submitCurrentAnswer}
         problem={currentProblem}
         timeRemaining={timeRemaining}
-      />
-    );
-  } else if (route === "scores") {
-    screen = (
-      <ScoresScreen
-        category={leaderboardCategory}
-        duration={leaderboardDuration}
-        historyNotice={notice}
-        onCategoryChange={setLeaderboardCategory}
-        onClearHistory={clear}
-        onDurationChange={setLeaderboardDuration}
-        runs={runs}
       />
     );
   } else if (route === "missed") {

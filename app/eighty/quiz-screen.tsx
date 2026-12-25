@@ -2,21 +2,17 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { formatCountdown } from "../format";
-import { flyPast, fromDepth, shatter } from "../motion";
-import { scene } from "../scene/scene";
 import Screen from "../screen";
-import { CrossIcon, TickIcon } from "../ui";
 import MathText from "./math-text";
-import type { EightyQuestion, EightySettings } from "./types";
+import type { EightyQuestion } from "./types";
 
-/** Outcome of the answer just given, with what is needed to animate it away. */
+/** Outcome of the answer just given: a green flash for "Right", red for "Wrong". */
 export interface AnswerFlash {
-  /** Unique per answer, so the effect plays every time. */
+  /** Unique per answer, so the flash plays every time. */
   id: number;
   correct: boolean;
   /** The question that was answered, no longer on screen. */
   question: EightyQuestion;
-  selectedIndex: number;
 }
 
 export interface QuizScreenProps {
@@ -25,13 +21,11 @@ export interface QuizScreenProps {
   durationSeconds: number;
   /** Whole seconds left on the clock. */
   timeRemaining: number;
-  settings: EightySettings;
   /** True while the "End this quiz?" dialog is open. */
   confirmingEnd: boolean;
-  /** The previous answer's outcome; null at the start and after a skip. */
+  /** The previous answer's outcome; null at the start. */
   answerFlash: AnswerFlash | null;
   onAnswer: (optionIndex: number) => void;
-  onSkip: () => void;
   onRequestEnd: () => void;
   onCancelEnd: () => void;
   onConfirmEnd: () => void;
@@ -92,36 +86,9 @@ function promptWidth(prompt: string): number {
   return Math.max(5, parts.join("").length + spaces);
 }
 
-/** For the eyes only; the live region reads out `spokenVerdict`. */
-function Verdict({ flash, skipped }: { flash: AnswerFlash | null; skipped: boolean }) {
-  if (!flash) {
-    return (
-      <div aria-hidden="true" className="verdict">
-        {skipped ? "Skipped" : null}
-      </div>
-    );
-  }
-  if (flash.correct) {
-    return (
-      <div aria-hidden="true" className="verdict yes">
-        <TickIcon />
-        Right
-      </div>
-    );
-  }
-  return (
-    <div aria-hidden="true" className="verdict no">
-      <CrossIcon />
-      Wrong
-      <span>
-        <MathText text={solved(flash.question)} />
-      </span>
-    </div>
-  );
-}
-
-function spokenVerdict(flash: AnswerFlash | null, skipped: boolean): string {
-  if (!flash) return skipped ? "Skipped. " : "";
+/** For screen readers, which miss the green or red flash. */
+function spokenVerdict(flash: AnswerFlash | null): string {
+  if (!flash) return "";
   return flash.correct ? "Right. " : `Wrong. ${spokenMaths(solved(flash.question))}. `;
 }
 
@@ -130,20 +97,14 @@ export default function QuizScreen({
   questionCount,
   durationSeconds,
   timeRemaining,
-  settings,
   confirmingEnd,
   answerFlash,
   onAnswer,
-  onSkip,
   onRequestEnd,
   onCancelEnd,
   onConfirmEnd,
 }: QuizScreenProps) {
   const countRef = useRef<HTMLHeadingElement>(null);
-  const problemRef = useRef<HTMLDivElement>(null);
-  const optionsRef = useRef<HTMLDivElement>(null);
-  /** Markup of the options on screen, to put back into the copy that flies off. */
-  const shownOptionsRef = useRef<readonly string[]>([]);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const keepGoingRef = useRef<HTMLButtonElement>(null);
 
@@ -151,34 +112,9 @@ export default function QuizScreen({
   const [pointedQuestionId, setPointedQuestionId] = useState<string | null>(null);
 
   const questionNumber = question.index + 1;
-  const skipped = !answerFlash && question.index > 0;
 
-  // The next question is already on screen when the last answer's effect starts.
-  useLayoutEffect(() => {
-    const buttons = [
-      ...(optionsRef.current?.querySelectorAll<HTMLElement>(".opt:not(.ghost)") ?? []),
-    ];
-    const previous = shownOptionsRef.current;
-    shownOptionsRef.current = buttons.map(
-      (button) => button.querySelector(".val")?.innerHTML ?? "",
-    );
-
-    if (answerFlash) {
-      const { correct, selectedIndex } = answerFlash;
-      const sendOff = correct ? flyPast : shatter;
-      sendOff(buttons[selectedIndex], {
-        prepare: (copy) => {
-          const value = copy.querySelector(".val");
-          if (value) value.innerHTML = previous[selectedIndex] ?? "";
-        },
-      });
-      scene.step(correct);
-    }
-    if (problemRef.current) fromDepth(problemRef.current);
-  }, [answerFlash, question]);
-
-  // Focus never stays on an option or Skip, so Enter or Space can't answer the
-  // next question by accident.
+  // Focus never stays on an option, so Enter or Space can't answer the next
+  // question by accident.
   useEffect(() => {
     if (!confirmingEnd) countRef.current?.focus({ preventScroll: true });
   }, [confirmingEnd, question]);
@@ -222,18 +158,24 @@ export default function QuizScreen({
       </div>
 
       <div className="arena">
-        <Verdict flash={answerFlash} skipped={skipped} />
+        {/* A new element per answer, so the flash plays every time. */}
+        {answerFlash ? (
+          <div
+            aria-hidden="true"
+            className={`flash ${answerFlash.correct ? "yes" : "no"}`}
+            key={answerFlash.id}
+          />
+        ) : null}
         <div aria-hidden="true" className="flight">
           <div
             className="prob"
-            ref={problemRef}
             style={{ "--n": promptWidth(question.prompt) } as CSSProperties}
           >
             <MathText text={question.prompt} />
           </div>
         </div>
         <p aria-atomic="true" aria-live="polite" className="visually-hidden">
-          {spokenVerdict(answerFlash, skipped)}
+          {spokenVerdict(answerFlash)}
           Question {questionNumber}: {spokenMaths(question.prompt)}. Options: {spokenOptions}.
         </p>
       </div>
@@ -244,13 +186,11 @@ export default function QuizScreen({
           aria-label="Answer options"
           className={pointedQuestionId === question.id ? "options pointing" : "options"}
           onPointerMove={() => setPointedQuestionId(question.id)}
-          ref={optionsRef}
           role="group"
         >
           {question.options.map((option, index) => (
             <div className="optwrap" key={index}>
-              {/* A new button per question, so no pressed state carries over. The
-                  wrap stays, as the last answer may still be flying off in it. */}
+              {/* A new button per question, so no pressed state carries over. */}
               <button
                 aria-label={`Option ${index + 1}: ${spokenNumber(option)}`}
                 className="opt"
@@ -270,11 +210,6 @@ export default function QuizScreen({
           <span>
             Press <kbd>1</kbd> to <kbd>4</kbd> to answer
           </span>
-          {settings.allowSkip ? (
-            <button className="btn" onClick={onSkip} type="button">
-              Skip <kbd>S</kbd>
-            </button>
-          ) : null}
         </div>
       </div>
 

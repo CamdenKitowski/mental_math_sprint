@@ -23,9 +23,8 @@ import { useSprintStore } from "./sprint-store";
 
 const TABS: readonly { id: RouteId; label: string; hash: string }[] = [
   { id: "sprint", label: "Sprint", hash: "" },
-  { id: "scores", label: "Scores", hash: "#scores" },
-  { id: "missed", label: "Missed", hash: "#missed" },
   { id: "eighty", label: "80 in 8", hash: "#80-in-8" },
+  { id: "missed", label: "Missed", hash: "#missed" },
   { id: "dashboard", label: "Dashboard", hash: "#dashboard" },
 ];
 
@@ -45,6 +44,8 @@ function subscribeToHash(onChange: () => void): () => void {
 }
 
 function routeFromHash(hash: string): RouteId {
+  // Scores had its own page before it joined the dashboard; old links still work.
+  if (hash === "#scores") return "dashboard";
   return TABS.find((tab) => tab.hash !== "" && tab.hash === hash)?.id ?? "sprint";
 }
 
@@ -66,7 +67,7 @@ function goToRoute(id: RouteId): void {
 }
 
 interface AppShellProps {
-  /** The sprint game, scores and missed problems. Stays mounted, so its settings and round survive. */
+  /** The sprint game and missed problems. Stays mounted, so its settings and round survive. */
   sprint: ReactNode;
 }
 

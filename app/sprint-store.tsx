@@ -44,6 +44,9 @@ interface SprintStore {
   /** The round just played this session. */
   latestRunId: string | null;
   viewRun: (run: GameRun | null) => void;
+  /** Key of the category and length picked on the dashboard; null shows the last one played. */
+  pickedBracket: string | null;
+  pickBracket: (key: string) => void;
   /** A saved round with its log, loaded if needed; null on failure. */
   openRunById: (id: string) => Promise<GameRun | null>;
   /** Adds a finished round everywhere, opens its results and saves it. */
@@ -107,7 +110,7 @@ function survives(scope: ClearScope | undefined, categoryId: CategoryId, duratio
   return scope !== undefined && !(duration === scope.duration && categoryId === scope.categoryId);
 }
 
-/** Holds the saved sprint rounds, shared by the game, the scores and the dashboard. */
+/** Holds the saved sprint rounds, shared by the game and the dashboard. */
 export function SprintStoreProvider({ children }: { children: ReactNode }) {
   const [runs, setRuns] = useState<GameRun[]>([]);
   const [rounds, setRounds] = useState<SprintRound[]>([]);
@@ -117,6 +120,7 @@ export function SprintStoreProvider({ children }: { children: ReactNode }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [viewedRun, setViewedRun] = useState<GameRun | null>(null);
   const [latestRunId, setLatestRunId] = useState<string | null>(null);
+  const [pickedBracket, setPickedBracket] = useState<string | null>(null);
   /** What has been cleared so far, so a slow first load can't restore it. */
   const clearedRef = useRef<(ClearScope | undefined)[]>([]);
 
@@ -158,6 +162,7 @@ export function SprintStoreProvider({ children }: { children: ReactNode }) {
     setMissedEntries((previous) => mergeMissedEntries(previous, missedEntriesFromRun(run)));
     setLatestRunId(run.id);
     setViewedRun(run);
+    setPickedBracket(null);
     setNotice(null);
     void saveRun(run).then((saved) => {
       if (!saved) setNotice("Your last round couldn’t be saved to your scores.");
@@ -199,11 +204,13 @@ export function SprintStoreProvider({ children }: { children: ReactNode }) {
       viewedRun,
       latestRunId,
       viewRun: setViewedRun,
+      pickedBracket,
+      pickBracket: setPickedBracket,
       openRunById,
       finishRun,
       clear,
     }),
-    [clear, finishRun, latestRunId, missedEntries, missedStatus, notice, openRunById, rounds, roundsStatus, runs, viewedRun],
+    [clear, finishRun, latestRunId, missedEntries, missedStatus, notice, openRunById, pickedBracket, rounds, roundsStatus, runs, viewedRun],
   );
 
   return <SprintStoreContext.Provider value={store}>{children}</SprintStoreContext.Provider>;

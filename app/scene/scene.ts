@@ -1,13 +1,12 @@
 import { OPERATIONS, type Operation } from "../game-domain";
 import { cameraAt, modelMatrix, TAN } from "./camera";
 import { PLACES, type Vec3 } from "./places";
-import { createRenderer, PORTAL_STEP, type Renderer, type SceneColours, type Shards } from "./renderer";
+import { createRenderer, type Renderer, type SceneColours, type Shards } from "./renderer";
 import { Spring } from "./spring";
 
 /** Every screen is a place in the one 3D space. */
 export type ScenePlace =
   | "sprint"
-  | "scores"
   | "missed"
   | "results"
   | "play"
@@ -40,12 +39,9 @@ const WIDE_WINDOW = 900;
 const SIGN_DISTANCE = PLACES.sprint.pos[2];
 /** Frames slower than this count against the resolution. A steady 30 fps (33 ms), as in low-power mode, does not. */
 const SLOW_FRAME_MS = 40;
-const PULSE_MS = 420;
-const SHATTER_MS = 700;
 const ASSEMBLE_MS = 720;
 /** Spring times, in seconds. */
 const CAMERA_TIME = 0.19;
-const TRAVEL_TIME = 0.13;
 const SIGN_TIME = 0.15;
 
 interface Sign {
@@ -70,8 +66,6 @@ function createScene() {
     pitch: new Spring(0),
     shift: new Spring(0),
     dim: new Spring(1),
-    /** Distance flown down the corridor. */
-    travel: new Spring(0),
     alarm: new Spring(0),
     tiles: new Spring(0),
   };
@@ -96,8 +90,8 @@ function createScene() {
   let slotBox = { width: 1, height: 1 };
   let tileStates: readonly TileState[] = [];
   let pointer: readonly [number, number] = [0, 0];
-  let burst: { start: number; ms: number; join: boolean } | null = null;
-  let pulse: { start: number; wrong: boolean } | null = null;
+  /** When the glass started to fly together, if it still is. */
+  let assembleStart: number | null = null;
 
   let canvas: HTMLCanvasElement | null = null;
   let renderer: Renderer | null = null;
@@ -195,7 +189,7 @@ function createScene() {
   function stepSprings(dt: number): boolean {
     let moving = false;
     for (const spring of Object.values(camera)) {
-      moving = spring.step(dt, spring === camera.travel ? TRAVEL_TIME : CAMERA_TIME) || moving;
+      moving = spring.step(dt, CAMERA_TIME) || moving;
     }
     for (const sign of signs) {
       for (const spring of Object.values(sign.springs)) moving = spring.step(dt, SIGN_TIME) || moving;
@@ -222,8 +216,7 @@ function createScene() {
     }
     if (calm?.matches) {
       snapAll();
-      burst = null;
-      pulse = null;
+      assembleStart = null;
       lastFrame = 0;
       draw(now);
       return;
@@ -232,14 +225,13 @@ function createScene() {
     const dt = Math.min(0.05, elapsed / 1000);
     lastFrame = now;
     const moving = stepSprings(dt);
-    if (burst && now - burst.start >= burst.ms) burst = null;
-    if (pulse && now - pulse.start > PULSE_MS) pulse = null;
+    if (assembleStart !== null && now - assembleStart >= ASSEMBLE_MS) assembleStart = null;
     const alive = PLACES[place].alive === true && window.scrollY < window.innerHeight;
     if (alive) clock += dt;
     // Before drawing, as resizing the canvas clears it.
     checkSpeed(elapsed);
     draw(now);
-    if (moving || burst || pulse || alive) wake();
+    if (moving || assembleStart !== null || alive) wake();
     else lastFrame = 0;
   }
 
@@ -254,10 +246,9 @@ function createScene() {
     const eye: Vec3 = [
       camera.x.value,
       camera.y.value - drop,
-      camera.z.value - camera.travel.value,
+      camera.z.value,
     ];
     const view = cameraAt(eye, camera.yaw.value, camera.pitch.value, shift, lift, aspect);
-    const glow = pulse ? Math.min(1, 1 - (now - pulse.start) / PULSE_MS) : 0;
 
     renderer?.draw({
       camera: view,
@@ -280,8 +271,6 @@ function createScene() {
           ),
         };
       }),
-      glow,
-      heat: Math.max(camera.alarm.value, pulse?.wrong ? glow : 0),
       shards: shardsAt(now, view, aspect),
     });
   }
@@ -291,23 +280,21 @@ function createScene() {
     { eye, forward, right, up }: ReturnType<typeof cameraAt>,
     aspect: number,
   ): Shards | null {
-    if (!burst) return null;
-    const { join } = burst;
-    const t = Math.min(1, Math.max(0, (now - burst.start) / burst.ms));
-    const distance = join ? 9 : 7;
+    if (assembleStart === null) return null;
+    const t = Math.min(1, Math.max(0, (now - assembleStart) / ASSEMBLE_MS));
+    const distance = 9;
     // With room beside it, a result number stands on the left, away from the subject.
-    const offset =
-      join && hasRoomBeside()
-        ? -(camera.shift.value + 0.55) * distance * TAN * aspect
-        : 0;
+    const offset = hasRoomBeside()
+      ? -(camera.shift.value + 0.55) * distance * TAN * aspect
+      : 0;
     const along = (i: 0 | 1 | 2) =>
       eye[i] + forward[i] * distance + right[i] * offset + up[i] * 0.5;
     return {
       at: [along(0), along(1), along(2)],
-      spread: join ? Math.pow(1 - t, 2.4) : 1 - Math.pow(1 - t, 2.6),
-      size: join ? 1.3 : 1,
-      lit: join ? 0.5 : 0.9,
-      hot: join ? 0 : 1,
+      spread: Math.pow(1 - t, 2.4),
+      size: 1.3,
+      lit: 0.5,
+      hot: 0,
     };
   }
 
@@ -419,11 +406,6 @@ function createScene() {
 
     /** Flies the camera to a screen's place. */
     goTo(next: ScenePlace): void {
-      // Portals repeat, so whole steps of travel can be dropped unseen.
-      if (camera.travel.to) {
-        camera.travel.value -= Math.floor(camera.travel.value / PORTAL_STEP) * PORTAL_STEP;
-        camera.travel.to = 0;
-      }
       place = next;
       pointer = [0, 0];
       camera.alarm.to = 0;
@@ -448,20 +430,10 @@ function createScene() {
       wake();
     },
 
-    /** An answer: the camera moves one portal deeper; a wrong one also breaks some glass. */
-    step(correct: boolean): void {
-      if (!renderer) return;
-      const start = performance.now();
-      camera.travel.to += PORTAL_STEP;
-      pulse = { start, wrong: !correct };
-      if (!correct) burst = { start, ms: SHATTER_MS, join: false };
-      wake();
-    },
-
     /** Glass flies together where a result number appears. */
     assemble(): void {
       if (!renderer) return;
-      burst = { start: performance.now(), ms: ASSEMBLE_MS, join: true };
+      assembleStart = performance.now();
       wake();
     },
 

@@ -16,7 +16,7 @@ import {
 const MAX_PIXELS = 3.2e6;
 /** The corridor's first portal, and the distance from one to the next. */
 const FIRST_PORTAL_Z = -9;
-export const PORTAL_STEP = 4;
+const PORTAL_STEP = 4;
 
 export interface SceneColours {
   hot: Vec3;
@@ -47,9 +47,6 @@ export interface Frame {
   /** How far the tiles show their states, 0 to 1. */
   tilesShown: number;
   signs: readonly { op: Operation; matrix: number[]; lit: number }[];
-  /** The corridor's flash after an answer, and how hot its colour is. */
-  glow: number;
-  heat: number;
   shards: Shards | null;
 }
 
@@ -307,13 +304,13 @@ export function createRenderer(
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  function drawHall({ camera, aspect, dim, glow, heat }: Frame): void {
+  function drawHall({ camera, aspect, dim, alarm }: Frame): void {
     const u = activate(programs.hall);
     const [eyeX, , eyeZ] = camera.eye;
     // The same few portals are reused: they always start at the next one ahead.
     const passed = Math.max(0, Math.ceil((FIRST_PORTAL_Z - eyeZ) / PORTAL_STEP));
-    const power = 0.34 * dim * (1 + glow * 1.1);
-    const [r, g, b] = colours.bone.map((pale, i) => (pale + (colours.hot[i] * 1.6 - pale) * heat) * power);
+    const power = 0.34 * dim;
+    const [r, g, b] = colours.bone.map((pale, i) => (pale + (colours.hot[i] * 1.6 - pale) * alarm) * power);
     attribute(programs.hall.attributes.aPos, hall.pos, 3);
     attribute(programs.hall.attributes.aK, hall.portal, 1);
     gl.uniformMatrix4fv(at(u, "uVP"), false, camera.viewProjection);

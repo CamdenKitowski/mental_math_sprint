@@ -10,13 +10,10 @@
 .opt:active { transform: translateY(var(--thick)); box-shadow: 0 0 0 var(--glass-under); }
 .opt kbd { justify-self: start; color: var(--bone-2); font-size: var(--t-xs); }
 .opt .val { align-self: center; font-size: clamp(1.7rem, 3.6vw, 3.2rem); font-weight: 620; font-stretch: 115%; line-height: 1.1; padding-bottom: var(--s4); }
-.opt.ghost.yes { background: var(--bone); color: var(--on-bone); } .opt.ghost.no { background: var(--hot); color: var(--on-hot); } .opt.ghost kbd { color: inherit; }
 .below { display: flex; justify-content: center; align-items: center; gap: var(--s5); min-height: 44px; margin-top: var(--s5); color: var(--bone-2); text-align: center; }
 
 /* ---------- Smaller windows ---------- */
 @media (max-width: 47.5em) {
-  /* A long equation with its answer stays on one line. */
-  .s-quiz .verdict { font-size: var(--t-md); white-space: nowrap; }
   .options { grid-template-columns: 1fr 1fr; gap: var(--s4) var(--s3); }
   .opt { min-height: 104px; }
 }

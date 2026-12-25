@@ -7,13 +7,13 @@ import {
   finalizeGameRun,
   type DurationSeconds,
   type GameRun,
+  type GameSettings,
   type Problem,
 } from "../app/game-domain.ts";
 import {
   getCategory,
   getCategoryForSettings,
   getRunCategory,
-  listLeaderboardCategories,
 } from "../app/categories.ts";
 import {
   clearRuns,
@@ -257,38 +257,31 @@ test("each category keeps its best runs even when another category fills the cap
   assert.equal(keptIds.has("times-best"), true);
 });
 
-test("each custom setup gets its own category, and its id round-trips", () => {
+test("custom setups are grouped by operations, whatever their number ranges", () => {
   const base = cloneDefaultSettings();
-  const additionOnly = { ...base, operations: ["addition" as const] };
-  const widerAddition = {
-    ...additionOnly,
-    ranges: { ...base.ranges, addition: { left: { min: 10, max: 999 }, right: { min: 10, max: 999 } } },
-  };
+  const setup = (operations: GameSettings["operations"], min: number) => ({
+    operations,
+    ranges: {
+      addition: { left: { min, max: 12 }, right: { min, max: 12 } },
+      multiplication: { left: { min, max: 12 }, right: { min, max: 12 } },
+    },
+  });
 
-  const category = getCategoryForSettings(additionOnly);
-  assert.equal(category.label, "Addition");
-  assert.equal(category.description, "2–100 + 2–100");
-  assert.notEqual(category.id, getCategoryForSettings(widerAddition).id);
-  // Unused multiplication ranges don't split an addition-only category.
-  assert.equal(
-    getCategoryForSettings({
-      ...additionOnly,
-      ranges: { ...additionOnly.ranges, multiplication: { left: { min: 3, max: 4 }, right: { min: 5, max: 6 } } },
-    }).id,
-    category.id,
-  );
+  const category = getCategoryForSettings(setup(["multiplication", "division"], 3));
+  assert.equal(category.id, "custom:multiplication,division");
+  assert.equal(category.label, "Multiply & divide");
+  assert.deepEqual(getCategoryForSettings(setup(["division", "multiplication"], 6)), category);
   assert.deepEqual(getCategory(category.id), category);
+  assert.notEqual(getCategoryForSettings(setup(["multiplication"], 3)).id, category.id);
+
+  // Presets keep their own categories.
+  assert.equal(getCategoryForSettings(setup(["multiplication", "division"], 2)).id, "times-tables");
   assert.equal(getCategoryForSettings(base).id, "classic");
 });
 
-test("leaderboard lists every preset plus custom setups that have runs", () => {
-  const classicRun = makeRun(1);
-  const additionRun: GameRun = {
-    ...makeRun(2, 120, "addition-only"),
-    settings: { ...makeRun(2).settings, operations: ["addition"] },
-  };
-  const ids = listLeaderboardCategories([classicRun, additionRun]).map((c) => c.id);
-  assert.deepEqual(ids.slice(0, 3), ["classic", "times-tables", "challenge"]);
-  assert.equal(ids.length, 4);
-  assert.equal(ids[3], getRunCategory(additionRun).id);
+test("older category ids that include ranges resolve to the grouped category", () => {
+  const old = "custom:multiplication,division:multiplication=3_12,3_12";
+  assert.equal(getCategory(old).id, "custom:multiplication,division");
+  assert.equal(getCategory(`missed:${old}`).id, "missed:custom:multiplication,division");
+  assert.equal(getCategory("custom:").id, "custom");
 });

@@ -10,10 +10,6 @@ export function shortDuration(duration: DurationSeconds): string {
   return duration < 60 ? `${duration} sec` : `${duration / 60} min`;
 }
 
-export function durationAdjective(duration: DurationSeconds): string {
-  return duration < 60 ? `${duration}-second` : `${duration / 60}-minute`;
-}
-
 export function formatCountdown(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
   return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;

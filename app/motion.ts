@@ -1,28 +1,17 @@
 import { scene } from "./scene/scene";
 
-/** Leftover pieces allowed over a live problem. */
-const MAX_LEFTOVERS = 12;
-
 export function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-export interface GhostOptions {
-  /** Changes the copy before it is shown, e.g. to put the previous problem back in it. */
-  prepare?: (copy: HTMLElement) => void;
-}
-
-type GhostKind = "yes" | "no" | "join";
-
 /** An inert copy of `element`, safe to put in the page next to it. */
-function ghost(element: HTMLElement, kind: GhostKind, { prepare }: GhostOptions): HTMLElement {
+function ghost(element: HTMLElement): HTMLElement {
   const copy = element.cloneNode(true) as HTMLElement;
-  prepare?.(copy);
   for (const node of [copy, ...copy.querySelectorAll("[id], [name]")]) {
     node.removeAttribute("id");
     node.removeAttribute("name");
   }
-  copy.classList.add("ghost", kind);
+  copy.classList.add("ghost");
   copy.inert = true;
   copy.setAttribute("aria-hidden", "true");
   return copy;
@@ -32,12 +21,6 @@ function ghost(element: HTMLElement, kind: GhostKind, { prepare }: GhostOptions)
 function removeAfter(animation: Animation, copy: HTMLElement): void {
   const remove = () => copy.remove();
   animation.finished.then(remove, remove);
-}
-
-/** Old pieces must never pile up over the live problem. */
-function sweep(parent: ParentNode): void {
-  const pieces = [...parent.querySelectorAll(":scope > .ghost")];
-  pieces.slice(0, -MAX_LEFTOVERS).forEach((piece) => piece.remove());
 }
 
 /** A random number between -size/2 and size/2. */
@@ -57,22 +40,16 @@ function crackGrid(cols: number, rows: number): Point[][] {
   );
 }
 
-interface PiecesOptions extends GhostOptions {
+interface PiecesOptions {
   cols: number;
   rows: number;
   ms: number;
   /** How far the pieces travel. */
   power: number;
-  /** Plays it backwards: the pieces come together. */
-  join?: boolean;
 }
 
-/** Cuts copies of `element` into pieces that fly apart, or together. */
-function animatePieces(
-  element: HTMLElement,
-  kind: GhostKind,
-  { cols, rows, ms, power, join = false, prepare }: PiecesOptions,
-): void {
+/** Cuts copies of `element` into pieces that fly together. */
+function joinPieces(element: HTMLElement, { cols, rows, ms, power }: PiecesOptions): void {
   const parent = element.parentNode;
   if (!parent) return;
   const grid = crackGrid(cols, rows);
@@ -83,7 +60,7 @@ function animatePieces(
       const centreX = (col + 0.5) / cols - 0.5;
       const centreY = (row + 0.5) / rows - 0.5;
 
-      const piece = ghost(element, kind, { prepare });
+      const piece = ghost(element);
       piece.style.clipPath = `polygon(${corners
         .map(([x, y]) => `${x.toFixed(1)}% ${y.toFixed(1)}%`)
         .join(",")})`;
@@ -99,55 +76,16 @@ function animatePieces(
       };
       const home: Keyframe = {
         transform: "perspective(900px) translate3d(0,0,0) rotate3d(1,1,.4,0deg)",
-        opacity: join ? 1 : 0.8,
+        opacity: 1,
       };
-      const animation = piece.animate(join ? [away, home] : [home, away], {
+      const animation = piece.animate([away, home], {
         duration: ms,
-        easing: join ? "cubic-bezier(.3,.0,.1,1)" : "cubic-bezier(.05,.7,.3,1)",
+        easing: "cubic-bezier(.3,.0,.1,1)",
         fill: "both",
       });
       removeAfter(animation, piece);
     }
   }
-}
-
-/** A right answer: a copy of `element` flies over the viewer's shoulder. */
-export function flyPast(element: HTMLElement, options: GhostOptions = {}): void {
-  const parent = element.parentNode;
-  if (!parent || prefersReducedMotion()) return;
-  const copy = ghost(element, "yes", options);
-  parent.append(copy);
-  const animation = copy.animate(
-    [
-      { transform: "perspective(900px) translate3d(0,0,0)", opacity: 0.75 },
-      { transform: "perspective(900px) translate3d(0,-14vh,420px)", opacity: 0.35, offset: 0.45 },
-      { transform: "perspective(900px) translate3d(0,-26vh,760px)", opacity: 0 },
-    ],
-    { duration: 300, easing: "cubic-bezier(.3,.2,.6,1)", fill: "both" },
-  );
-  removeAfter(animation, copy);
-  sweep(parent);
-}
-
-/** A wrong answer: a copy of `element` breaks into pieces. */
-export function shatter(element: HTMLElement, options: GhostOptions = {}): void {
-  const parent = element.parentNode;
-  if (!parent || prefersReducedMotion()) return;
-  animatePieces(element, "no", { ...options, cols: 6, rows: 2, ms: 460, power: 1 });
-  sweep(parent);
-}
-
-/** A new problem comes up out of the depth: past 90% of full size by 120 ms. */
-export function fromDepth(element: HTMLElement): void {
-  element.getAnimations().forEach((animation) => animation.cancel());
-  if (prefersReducedMotion()) return;
-  element.animate(
-    [
-      { transform: "perspective(900px) translate3d(0,0,-1500px)", opacity: 0.35 },
-      { transform: "perspective(900px) translate3d(0,0,0)", opacity: 1 },
-    ],
-    { duration: 260, easing: "cubic-bezier(.04,.92,.12,1)" },
-  );
 }
 
 const ASSEMBLE_MS = 720;
@@ -157,9 +95,9 @@ export function assemble(element: HTMLElement): void {
   const parent = element.parentNode;
   if (!parent || prefersReducedMotion()) return;
   // Called again (React runs effects twice in development): start over.
-  parent.querySelectorAll(":scope > .ghost.join").forEach((piece) => piece.remove());
+  parent.querySelectorAll(":scope > .ghost").forEach((piece) => piece.remove());
   scene.assemble();
-  animatePieces(element, "join", { cols: 6, rows: 3, ms: ASSEMBLE_MS, power: 1.1, join: true });
+  joinPieces(element, { cols: 6, rows: 3, ms: ASSEMBLE_MS, power: 1.1 });
   // Hidden by an animation, not a style: however it ends, the number is visible again.
   element.animate({ opacity: [0, 0] }, ASSEMBLE_MS);
 }

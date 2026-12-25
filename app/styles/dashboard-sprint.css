@@ -1,5 +1,0 @@
-/* ---------- Dashboard, Sprint view ---------- */
-.picker { display: grid; gap: var(--s1); min-width: 0; max-width: 100%; }
-.picker .pick { width: 20rem; max-width: 100%; }
-.picker .pick select { min-height: 38px; color: var(--bone); font-weight: 600; }
-@media (pointer: coarse) { .picker .pick select { min-height: 44px; } }

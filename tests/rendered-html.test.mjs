@@ -106,7 +106,7 @@ test("server-renders the complete Arithmetic Sprint setup", async () => {
   // Dropped from the home page on purpose.
   assert.doesNotMatch(html, /Warm-up|Practice mode|run the same numbers backwards/i);
 
-  for (const tab of ["Sprint", "Scores", "Missed", "80 in 8", "Dashboard"]) {
+  for (const tab of ["Sprint", "80 in 8", "Missed", "Dashboard"]) {
     assert.match(
       html,
       new RegExp(`<button(?=[^>]*\\brole=["']tab["'])[^>]*>${tab}</button>`, "i"),

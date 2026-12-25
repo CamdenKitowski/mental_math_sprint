@@ -2,8 +2,8 @@
 
 import { createContext, useContext } from "react";
 
-/** The five places in the top bar. A round, a quiz and their results belong to one of them. */
-export type RouteId = "sprint" | "scores" | "missed" | "eighty" | "dashboard";
+/** The four places in the top bar. A round, a quiz and their results belong to one of them. */
+export type RouteId = "sprint" | "eighty" | "missed" | "dashboard";
 
 export interface Nav {
   route: RouteId;

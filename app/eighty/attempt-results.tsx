@@ -50,7 +50,7 @@ interface ComparisonRow {
 
 const STATUS_MARKS: Readonly<Record<EightyAnswerStatus, ReactNode>> = {
   correct: (
-    <span className="state">
+    <span className="state good">
       <TickIcon />
       <span>Right</span>
     </span>
@@ -492,7 +492,7 @@ export default function AttemptResults({
           wrong, dark is {allowSkip ? "skipped or " : ""}not reached.
         </p>
         <p className="tilekey">
-          Played {formatRunDate(attempt.endedAt)}. Skipping was {allowSkip ? "on" : "off"}.
+          Played {formatRunDate(attempt.endedAt)}.{allowSkip ? " Skipping was on." : ""}
           {attempt.settings.unansweredPenalty ? "" : " Unanswered questions cost nothing."}
         </p>
       </div>

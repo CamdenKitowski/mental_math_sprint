@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { categoryDisplayLabels, getCategory } from "./categories";
+import { getCategory } from "./categories";
 import { formatShortDate, shortDuration } from "./format";
 import { DURATION_OPTIONS } from "./game-domain";
 import {
@@ -56,13 +56,12 @@ export default function MissedScreen({
   const sectionIds = listMissedSections(entries);
   // A section vanishes when its rounds are cleared; fall back to everything.
   const section = selected !== "all" && !sectionIds.includes(selected) ? "all" : selected;
-  const labels = categoryDisplayLabels(sectionIds.map(getCategory));
   const sectionChoices = (["all", ...sectionIds] as MissedSection[]).map(
     (id) =>
       [
         id,
         <>
-          {id === "all" ? "All" : labels.get(id)}{" "}
+          {id === "all" ? "All" : getCategory(id).label}{" "}
           <small>{listMissedProblems(entries, id).length}</small>
         </>,
       ] as const,
@@ -142,7 +141,7 @@ export default function MissedScreen({
                       <td className="strong">{withMinus(item.problem.prompt)}</td>
                       {showSections ? (
                         <td className="miss-section">
-                          {item.categoryIds.map((id) => labels.get(id)).join(", ")}
+                          {item.categoryIds.map((id) => getCategory(id).label).join(", ")}
                         </td>
                       ) : null}
                       <td className="n">{withMinus(item.problem.answer)}</td>

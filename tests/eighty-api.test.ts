@@ -438,9 +438,14 @@ test("settings round-trip through localStorage", () => {
   const store = installLocalStorage();
   assert.deepEqual(loadEightySettings(), DEFAULT_EIGHTY_SETTINGS);
 
-  saveEightySettings({ wrongPenalty: 2, allowSkip: true });
+  saveEightySettings({ wrongPenalty: 2, allowSkip: false });
   assert.deepEqual([...store.keys()], [SETTINGS_KEY]);
-  assert.deepEqual(loadEightySettings(), { wrongPenalty: 2, allowSkip: true });
+  assert.deepEqual(loadEightySettings(), { wrongPenalty: 2, allowSkip: false });
+});
+
+test("a skipping choice stored by an older version is dropped", () => {
+  installLocalStorage({ [SETTINGS_KEY]: JSON.stringify({ wrongPenalty: 2, allowSkip: true }) });
+  assert.deepEqual(loadEightySettings(), { wrongPenalty: 2, allowSkip: false });
 });
 
 test("stored settings of the wrong shape are ignored", () => {
@@ -450,8 +455,7 @@ test("stored settings of the wrong shape are ignored", () => {
     "[]",
     JSON.stringify({ wrongPenalty: 3, allowSkip: true }),
     JSON.stringify({ wrongPenalty: "1", allowSkip: true }),
-    JSON.stringify({ wrongPenalty: 2, allowSkip: "yes" }),
-    JSON.stringify({ wrongPenalty: 2 }),
+    JSON.stringify({ allowSkip: true }),
   ]) {
     installLocalStorage({ [SETTINGS_KEY]: raw });
     assert.deepEqual(loadEightySettings(), DEFAULT_EIGHTY_SETTINGS, raw);

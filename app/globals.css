@@ -7,10 +7,9 @@
 @import "./styles/quiz.css";
 @import "./styles/results.css";
 @import "./styles/quiz-results.css";
-@import "./styles/scores.css";
 @import "./styles/missed.css";
 @import "./styles/eighty.css";
 @import "./styles/dashboard.css";
-@import "./styles/dashboard-all.css";
-@import "./styles/dashboard-sprint.css";
+@import "./styles/dashboard-scores.css";
+@import "./styles/dashboard-shared.css";
 @import "./styles/dashboard-eighty.css";

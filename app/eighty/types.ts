@@ -46,7 +46,7 @@ export const EIGHTY_UNANSWERED_PENALTY = 1;
 /** What the player chooses before a quiz. */
 export interface EightySettings {
   readonly wrongPenalty: EightyWrongPenalty;
-  /** When true the player may skip a question; it still costs EIGHTY_UNANSWERED_PENALTY. */
+  /** Always false now. Attempts saved while skipping was an option may have it on. */
   readonly allowSkip: boolean;
 }
 
@@ -83,7 +83,7 @@ export interface EightyQuestion {
 
 /**
  * correct / incorrect: an option was picked.
- * skipped: the player pressed Skip (only when settings.allowSkip).
+ * skipped: the player pressed Skip; only in older attempts, from when that was an option.
  * unreached: time ran out first, including the question on screen at the buzzer.
  */
 export type EightyAnswerStatus = "correct" | "incorrect" | "skipped" | "unreached";

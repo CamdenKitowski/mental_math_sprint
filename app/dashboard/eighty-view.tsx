@@ -181,6 +181,8 @@ function ScoreOverTime({
 }
 
 function Breakdown({ points }: { points: readonly AttemptPoint[] }) {
+  // Only older attempts can have skips.
+  const hasSkips = points.slice(-CHART_ATTEMPTS).some(({ skippedCount }) => skippedCount > 0);
   return (
     <>
       <div className="head subhead">
@@ -189,7 +191,7 @@ function Breakdown({ points }: { points: readonly AttemptPoint[] }) {
           items={[
             ["right", "Correct"],
             ["wrong", "Wrong"],
-            ["skip", "Skipped"],
+            ...(hasSkips ? [["skip", "Skipped"] as const] : []),
             ["none", "Not reached"],
           ]}
         />
@@ -210,11 +212,11 @@ function Breakdown({ points }: { points: readonly AttemptPoint[] }) {
             formatRunDate(point.endedAt),
             `${point.correctCount} correct`,
             `${point.incorrectCount} wrong`,
-            `${point.skippedCount} skipped`,
+            ...(point.skippedCount > 0 ? [`${point.skippedCount} skipped`] : []),
             `${point.unreachedCount} not reached`,
           ].join("\n"),
         }))}
-        summary="Questions correct, wrong, skipped and not reached in each attempt."
+        summary={`Questions correct, wrong${hasSkips ? ", skipped" : ""} and not reached in each attempt.`}
         xTitle="Attempt date"
         yTitle="Questions"
       />

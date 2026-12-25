@@ -1,9 +1,10 @@
+import type { ClearScope } from "../game-storage.ts";
 import type { CategoryId } from "../categories.ts";
 import type { EightyAttempt } from "../eighty/types.ts";
 import type { DurationSeconds, Operation } from "../game-domain.ts";
 
-/** Which scores the dashboard shows. */
-export type GameFilter = "all" | "sprint" | "eighty";
+/** Whose scores the dashboard shows. */
+export type GameFilter = "sprint" | "eighty";
 
 export interface OperationTally {
   readonly answered: number;
@@ -61,14 +62,6 @@ export interface Overview {
   readonly dayStreak: number;
 }
 
-/** Answers given on one local calendar day; days without any are included as zeros. */
-export interface ActivityDay {
-  /** Local date as YYYY-MM-DD. */
-  readonly date: string;
-  readonly sprint: number;
-  readonly eighty: number;
-}
-
 export interface OperationTotals {
   readonly operation: Operation;
   readonly answered: number;
@@ -83,7 +76,7 @@ export interface SprintBracket {
   readonly key: string;
   readonly categoryId: CategoryId;
   readonly duration: DurationSeconds;
-  /** "Classic, 2 min"; includes the ranges when two setups share a name. */
+  /** "Classic, 2 min". */
   readonly label: string;
   /** Oldest first. */
   readonly rounds: readonly SprintRound[];
@@ -92,14 +85,15 @@ export interface SprintBracket {
   readonly averageScore: number;
 }
 
-export interface AllViewProps {
-  /** In the selected range, newest first. */
-  rounds: readonly SprintRound[];
-  attempts: readonly EightyAttempt[];
-  /** From the whole history: a streak is about today, not the selected range. */
-  dayStreak: number;
-  onOpenRound: (id: string) => void;
-  onReviewAttempt: (attempt: EightyAttempt) => void;
+/** Every length played in one category. */
+export interface SprintCategory {
+  readonly id: CategoryId;
+  /** "Classic". */
+  readonly label: string;
+  /** Over all its lengths. */
+  readonly roundCount: number;
+  /** One per length, most played first. Never empty. */
+  readonly brackets: readonly SprintBracket[];
 }
 
 export interface SprintViewProps {
@@ -107,6 +101,8 @@ export interface SprintViewProps {
   rounds: readonly SprintRound[];
   dayStreak: number;
   onOpenRound: (id: string) => void;
+  /** Deletes the rounds in `scope`, or every one. Resolves to the number deleted, or null on failure. */
+  onClearRounds: (scope?: ClearScope) => Promise<number | null>;
 }
 
 export interface EightyViewProps {

@@ -153,6 +153,19 @@ test("missing a problem again counts toward its original section", () => {
   assert.equal(total(merged), total(entries) + 2);
 });
 
+test("misses replayed under an older section id count toward the grouped section", () => {
+  const run = makeMissedRun(subtractionId);
+  const old = `${subtractionId}:addition=2_100,2_100`;
+  const saved: GameRun = {
+    ...run,
+    settings: { ...run.settings, missed: old },
+    logs: run.logs.map((log) => ({ ...log, problem: { ...log.problem, section: old } })),
+  };
+  const entry = missedEntriesFromRun(saved)[0];
+  assert.equal(entry.categoryId, subtractionId);
+  assert.equal(entry.runCategoryId, `missed:${subtractionId}`);
+});
+
 test("loading skips invalid entries and reports failure as null", async () => {
   globalThis.fetch = async (input) => {
     assert.equal(String(input), "/api/missed");

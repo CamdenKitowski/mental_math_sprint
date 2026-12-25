@@ -30,17 +30,12 @@ const MIN_ANSWER_GAP_MS = 200;
 
 const OPTION_KEY = /^[1-4]$/;
 const OPTION_CODE = /^(?:Digit|Numpad)([1-4])$/;
-const SKIP_CODE = /^(?:Digit|Numpad)0$/;
 
 /** 0–3 for the keys 1–4 on the main row or the numpad, else null. */
 function optionIndexForKey(event: KeyboardEvent): number | null {
   if (OPTION_KEY.test(event.key)) return Number(event.key) - 1;
   const match = OPTION_CODE.exec(event.code);
   return match ? Number(match[1]) - 1 : null;
-}
-
-function isSkipKey(event: KeyboardEvent): boolean {
-  return event.key === "s" || event.key === "S" || event.key === "0" || SKIP_CODE.test(event.code);
 }
 
 function stopTimer(timerIdRef: { current: number | null }): void {
@@ -64,12 +59,10 @@ export default function EightyMode({
   const [phase, setPhase] = useState<Phase>("intro");
   const [settings, setSettings] = useState<EightySettings>(DEFAULT_EIGHTY_SETTINGS);
   const [questions, setQuestions] = useState<readonly EightyQuestion[]>([]);
-  /** The settings the running quiz was started with. */
-  const [quizSettings, setQuizSettings] = useState<EightySettings>(DEFAULT_EIGHTY_SETTINGS);
   const [questionIndex, setQuestionIndex] = useState(0);
   const [timeRemaining, setTimeRemaining] = useState<number>(EIGHTY_DURATION_SECONDS);
   const [confirmingEnd, setConfirmingEnd] = useState(false);
-  /** The last answer's outcome; null after a skip. */
+  /** The last answer's outcome; null until the first one. */
   const [answerFlash, setAnswerFlash] = useState<AnswerFlash | null>(null);
   /** The attempt just played this session. */
   const [latestAttempt, setLatestAttempt] = useState<EightyAttempt | null>(null);
@@ -80,6 +73,7 @@ export default function EightyMode({
   const questionsRef = useRef<readonly EightyQuestion[]>([]);
   const answersRef = useRef<EightyAnswer[]>([]);
   const questionIndexRef = useRef(0);
+  /** The settings the running quiz was started with. */
   const quizSettingsRef = useRef<EightySettings>(DEFAULT_EIGHTY_SETTINGS);
   const confirmingEndRef = useRef(false);
   const startedAtMsRef = useRef(0);
@@ -179,9 +173,9 @@ export default function EightyMode({
     };
   }, [finalizeQuiz, phase]);
 
-  /** Records an option (0–3) or a skip (null) and moves to the next question. */
+  /** Records an option (0–3) and moves to the next question. */
   const submitAnswer = useCallback(
-    (selectedIndex: number | null) => {
+    (selectedIndex: number) => {
       if (phaseRef.current !== "playing" || confirmingEndRef.current) return;
       if (performance.now() >= deadlineMsRef.current) {
         finalizeQuiz("time-up");
@@ -190,11 +184,7 @@ export default function EightyMode({
 
       const question = questionsRef.current[questionIndexRef.current];
       if (!question) return;
-      if (selectedIndex === null) {
-        if (!quizSettingsRef.current.allowSkip) return;
-      } else if (selectedIndex < 0 || selectedIndex >= question.options.length) {
-        return;
-      }
+      if (selectedIndex < 0 || selectedIndex >= question.options.length) return;
 
       const now = performance.now();
       if (now - questionShownAtRef.current < MIN_ANSWER_GAP_MS) return;
@@ -209,16 +199,11 @@ export default function EightyMode({
       });
       answersRef.current = [...answersRef.current, answer];
       questionStartedAtMsRef.current = answeredAtMs;
-      setAnswerFlash(
-        selectedIndex === null
-          ? null
-          : {
-              id: answersRef.current.length,
-              correct: answer.status === "correct",
-              question,
-              selectedIndex,
-            },
-      );
+      setAnswerFlash({
+        id: answersRef.current.length,
+        correct: answer.status === "correct",
+        question,
+      });
 
       const nextIndex = questionIndexRef.current + 1;
       if (nextIndex >= questionsRef.current.length) {
@@ -257,9 +242,6 @@ export default function EightyMode({
       if (optionIndex !== null) {
         event.preventDefault();
         submitAnswer(optionIndex);
-      } else if (quizSettingsRef.current.allowSkip && isSkipKey(event)) {
-        event.preventDefault();
-        submitAnswer(null);
       }
     };
 
@@ -289,7 +271,6 @@ export default function EightyMode({
 
     if (reviewAttempt) onReviewClose();
     setQuestions(quiz);
-    setQuizSettings(settings);
     setQuestionIndex(0);
     setAnswerFlash(null);
     setTimeRemaining(EIGHTY_DURATION_SECONDS);
@@ -352,10 +333,8 @@ export default function EightyMode({
         onCancelEnd={cancelEnd}
         onConfirmEnd={endQuiz}
         onRequestEnd={requestEnd}
-        onSkip={() => submitAnswer(null)}
         question={currentQuestion}
         questionCount={questions.length}
-        settings={quizSettings}
         timeRemaining={timeRemaining}
       />
     );
@@ -391,7 +370,6 @@ export default function EightyMode({
         attempts={attempts}
         loading={loading}
         notice={notice}
-        onOpenDashboard={onOpenDashboard}
         onSettingsChange={changeSettings}
         onStart={startQuiz}
         settings={settings}

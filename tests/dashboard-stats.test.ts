@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import type { CategoryId } from "../app/categories.ts";
 import {
-  activityByDay,
   isSprintRound,
   mergeRounds,
   operationTotals,
   overviewOf,
   scoreEntries,
+  bracketInCategory,
+  bracketOnShow,
+  rankedBrackets,
   sprintBrackets,
+  sprintCategories,
   sprintRoundFromRun,
 } from "../app/dashboard/stats.ts";
 import type { ScoreEntry, SprintRound } from "../app/dashboard/types.ts";
@@ -309,58 +311,33 @@ test("a streak survives both clock changes", () => {
   assert.equal(overviewOf(entriesAt(...autumn), local(11, 2, 0, 30)).dayStreak, 3);
 });
 
-/* activityByDay */
-
-test("activity covers each local day up to today, with zeros for quiet ones", () => {
-  const entries = scoreEntries(
-    [
-      makeRound("a", { endedAt: local(6, 15, 0, 5).toISOString() }),
-      makeRound("b", { endedAt: local(6, 13, 23, 55).toISOString() }),
-      makeRound("c", { endedAt: local(6, 13, 8).toISOString() }),
-      makeRound("too old", { endedAt: local(6, 12, 23, 59).toISOString() }),
-    ],
-    [makeAttempt("quiz", "ccxs", 3000, local(6, 13))],
-  );
-  assert.deepEqual(activityByDay(entries, 3, NOW), [
-    { date: "2026-06-13", sprint: 20, eighty: 3 },
-    { date: "2026-06-14", sprint: 0, eighty: 0 },
-    { date: "2026-06-15", sprint: 10, eighty: 0 },
-  ]);
-});
-
-test("activity neither repeats nor skips a day when the clocks change", () => {
-  const dates = (now: Date) => activityByDay([], 4, now).map((day) => day.date);
-  assert.deepEqual(dates(local(3, 9, 0, 30)), ["2026-03-06", "2026-03-07", "2026-03-08", "2026-03-09"]);
-  assert.deepEqual(dates(local(11, 2, 23, 30)), ["2026-10-30", "2026-10-31", "2026-11-01", "2026-11-02"]);
-});
-
 /* operationTotals */
 
-test("operations are pooled over both games, in a fixed order", () => {
-  const attempt = makeAttempt("quiz", "c".repeat(30) + "x".repeat(10) + "ss", 4000);
-  const quizAdditions = attempt.answers.filter(
-    ({ question, status }) =>
-      question.operation === "addition" && (status === "correct" || status === "incorrect"),
-  );
-  const quizCorrect = quizAdditions.filter(({ status }) => status === "correct").length;
-  assert.ok(quizAdditions.length > 0);
-
-  const totals = operationTotals([makeRound("a"), makeRound("b")], [attempt]);
+test("operations are pooled over rounds, in a fixed order", () => {
+  const totals = operationTotals([
+    makeRound("a"),
+    makeRound("b", {
+      operations: {
+        division: { answered: 4, correct: 3, responseTimeMs: 8000 },
+        addition: { answered: 10, correct: 5, responseTimeMs: 30_000 },
+      },
+    }),
+  ]);
   assert.deepEqual(
-    totals.map((total) => total.operation),
-    ["addition", "subtraction", "multiplication", "division"],
+    totals.map(({ operation, answered, correct }) => [operation, answered, correct]),
+    [
+      ["addition", 20, 14],
+      ["subtraction", 0, 0],
+      ["multiplication", 0, 0],
+      ["division", 4, 3],
+    ],
   );
-  assert.equal(totals.reduce((sum, total) => sum + total.answered, 0), 60);
-
-  const answered = 20 + quizAdditions.length;
-  assert.equal(totals[0].answered, answered);
-  assert.equal(totals[0].correct, 18 + quizCorrect);
-  assert.equal(totals[0].accuracy, ((18 + quizCorrect) / answered) * 100);
-  assert.equal(totals[0].averageResponseTimeMs, (20_000 + quizAdditions.length * 4000) / answered);
+  assert.equal(totals[0].accuracy, 70);
+  assert.equal(totals[0].averageResponseTimeMs, 2000);
 });
 
 test("operations never answered are listed with no averages", () => {
-  const totals = operationTotals([], []);
+  const totals = operationTotals([]);
   assert.equal(totals.length, 4);
   for (const { answered, correct, accuracy, averageResponseTimeMs } of totals) {
     assert.deepEqual([answered, correct, accuracy, averageResponseTimeMs], [0, 0, null, null]);
@@ -395,22 +372,66 @@ test("brackets split by category and length, most played first", () => {
   assert.deepEqual(sprintBrackets([]), []);
 });
 
+test("the bracket on show is the picked one, or the kind of round played last", () => {
+  const brackets = sprintBrackets([
+    makeRound("old-1", { endedAt: "2026-12-01T10:00:00.000Z" }),
+    makeRound("old-2", { endedAt: "2026-12-02T10:00:00.000Z" }),
+    makeRound("new", { duration: 60, endedAt: "2026-12-03T10:00:00.000Z" }),
+  ]);
+  assert.equal(bracketOnShow(brackets, null)?.key, "classic|60");
+  assert.equal(bracketOnShow(brackets, "classic|120")?.key, "classic|120");
+  assert.equal(bracketOnShow(brackets, "classic|300")?.key, "classic|60");
+  assert.equal(bracketOnShow([], null), null);
+});
+
+test("categories gather their lengths, most played first over all of them", () => {
+  const categories = sprintCategories(
+    sprintBrackets([
+      makeRound("t1", { categoryId: "times-tables", duration: 60 }),
+      makeRound("t2", { categoryId: "times-tables", duration: 60 }),
+      makeRound("c1", { duration: 60 }),
+      makeRound("c2", { duration: 300 }),
+      makeRound("c3", { duration: 300 }),
+    ]),
+  );
+  assert.deepEqual(
+    categories.map(({ id, label, roundCount, brackets }) => [
+      id,
+      label,
+      roundCount,
+      brackets.map(({ duration }) => duration),
+    ]),
+    [
+      ["classic", "Classic", 3, [300, 60]],
+      ["times-tables", "Times tables", 2, [60]],
+    ],
+  );
+  assert.deepEqual(sprintCategories([]), []);
+
+  // Changing category keeps the length, or takes the most played one.
+  const [classic, tables] = categories;
+  assert.equal(bracketInCategory(classic, 60).key, "classic|60");
+  assert.equal(bracketInCategory(classic, 120).key, "classic|300");
+  assert.equal(bracketInCategory(tables, 300).key, "times-tables|60");
+});
+
+test("rounds of missed problems are not ranked, even when played last", () => {
+  const brackets = sprintBrackets([
+    makeRound("classic", { endedAt: "2026-12-01T10:00:00.000Z" }),
+    makeRound("all", { categoryId: "missed:all", endedAt: "2026-12-02T10:00:00.000Z" }),
+    makeRound("one", { categoryId: "missed:classic", endedAt: "2026-12-03T10:00:00.000Z" }),
+  ]);
+  const ranked = rankedBrackets(brackets);
+  assert.deepEqual(ranked.map(({ key }) => key), ["classic|120"]);
+  assert.equal(bracketOnShow(ranked, "missed:all|120")?.key, "classic|120");
+});
+
 test("equal scores rank like the leaderboard: accuracy, then speed, then recency", () => {
   const bestOf = (...rounds: SprintRound[]) => sprintBrackets(rounds)[0].best.id;
   const base = makeRound("base", { endedAt: local(6, 1).toISOString() });
   assert.equal(bestOf(base, makeRound("cleaner", { incorrect: 0 })), "cleaner");
   assert.equal(bestOf(base, makeRound("slower", { averageResponseTimeMs: 1500 })), "base");
   assert.equal(bestOf(base, makeRound("recent")), "recent");
-});
-
-test("custom setups with the same name show their ranges", () => {
-  const small: CategoryId = "custom:addition:addition=1_10,1_10";
-  const large: CategoryId = "custom:addition:addition=2_100,2_100";
-  const rounds = [makeRound("s", { categoryId: small }), makeRound("l", { categoryId: large })];
-  const expected = ["Addition · 1–10 + 1–10, 2 min", "Addition · 2–100 + 2–100, 2 min"];
-  assert.deepEqual(sprintBrackets(rounds).map((bracket) => bracket.label).sort(), expected);
-  assert.deepEqual(scoreEntries(rounds, []).map((entry) => entry.label).sort(), expected);
-  assert.equal(sprintBrackets([rounds[0]])[0].label, "Addition, 2 min");
 });
 
 test("every round counts, however many share one length", () => {

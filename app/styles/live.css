@@ -1,5 +1,5 @@
 /* =====================================================================
-   PLAY AND QUIZ: nothing but the problem, arriving from depth
+   PLAY AND QUIZ: nothing but the problem
    ===================================================================== */
 .live { max-width: none; min-height: 100vh; min-height: 100dvh; padding-bottom: var(--s5); overflow: clip; display: grid; grid-template-rows: auto 1fr auto; }
 /* The announcement after the screen would add 1px of scroll to a full-height page. */
@@ -17,16 +17,20 @@
 .hud .end { justify-self: end; }
 .urgent .time { height: 8px; } .urgent .time i { background: var(--hot); }
 .urgent .clock { color: var(--hot); transform: scale(1.35); } .urgent .clock small { display: inline; color: var(--bone); }
-.arena { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; padding: var(--s4) 0; }
-.verdict { min-height: 2.2rem; display: flex; align-items: center; justify-content: center; gap: .5em; font-size: var(--t-lg); font-weight: 650; font-stretch: 115%; text-align: center; }
-.verdict.no { color: var(--hot); }
-.verdict .fr { font-size: .7em; }
+.arena { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; padding: var(--s4) 0; position: relative; isolation: isolate; }
 .flight { display: grid; place-items: center; justify-content: center; max-width: 100%; }
 .flight > * { grid-area: 1 / 1; }
 .prob { --n: 6; white-space: nowrap; font-weight: 640; font-stretch: var(--wide); line-height: 1.12; letter-spacing: 0; word-spacing: -.02em;
-  font-size: min(var(--t-problem-max), 34vh, calc(88vw / var(--n) / .7)); }
+  font-size: min(var(--t-problem-max), 18vh, calc(64vw / var(--n) / .7)); }
 .prob .fr { letter-spacing: -.01em; font-size: .62em; margin: 0 .06em; }
-.ghost { pointer-events: none; will-change: transform, opacity; } .ghost.no { color: var(--hot); }
+.ghost { pointer-events: none; will-change: transform, opacity; }
+/* A brief glow behind the problem for right or wrong. */
+.flash { position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; animation: flash 450ms ease-out;
+  background: radial-gradient(closest-side, var(--tint), transparent); }
+.flash.yes { --tint: var(--yes); } .flash.no { --tint: var(--no); }
+/* A leaving copy would play it again. */
+.exit .flash { animation: none; }
+@keyframes flash { from { opacity: .22; } to { opacity: 0; } }
 .answer { display: flex; flex-direction: column; align-items: center; gap: var(--s3); margin-top: var(--s4); }
 .answer label { color: var(--bone-2); }
 .answer input { width: min(6.2ch, 80vw); text-align: center; font-size: clamp(3rem, 9vh, 5.5rem); font-weight: 600; font-stretch: 115%; line-height: 1; padding: .12em .1em; color: var(--bone); caret-color: var(--hot);
@@ -49,6 +53,4 @@
 }
 @media (max-height: 440px) {
   .arena { padding: 0; }
-  .verdict { min-height: 1.6rem; font-size: var(--t-md); }
-  .prob { font-size: min(26vh, calc(88vw / var(--n) / .7)); }
 }

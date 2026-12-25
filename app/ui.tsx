@@ -40,6 +40,8 @@ interface SegProps<Value extends string | number> {
   legend: string;
   options: readonly (readonly [value: Value, label: ReactNode])[];
   value: Value;
+  /** Options shown in their usual place that can't be picked. */
+  unavailable?: readonly Value[];
   onChange: (value: Value) => void;
 }
 
@@ -48,6 +50,7 @@ export function Seg<Value extends string | number>({
   legend,
   options,
   value,
+  unavailable = [],
   onChange,
 }: SegProps<Value>) {
   const name = useId();
@@ -58,6 +61,7 @@ export function Seg<Value extends string | number>({
         <label key={option}>
           <input
             checked={option === value}
+            disabled={unavailable.includes(option)}
             name={name}
             onChange={() => onChange(option)}
             type="radio"
@@ -67,36 +71,5 @@ export function Seg<Value extends string | number>({
         </label>
       ))}
     </fieldset>
-  );
-}
-
-interface SwitchProps {
-  title: string;
-  note: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}
-
-export function Switch({ title, note, checked, onChange }: SwitchProps) {
-  const titleId = useId();
-  const noteId = useId();
-  return (
-    <label className="switch">
-      <input
-        aria-describedby={noteId}
-        aria-labelledby={titleId}
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-        role="switch"
-        type="checkbox"
-      />
-      <span aria-hidden="true" className="track" />
-      <span className="switch-title">
-        <span id={titleId}>{title}</span>
-        <span className="note" id={noteId}>
-          {note}
-        </span>
-      </span>
-    </label>
   );
 }

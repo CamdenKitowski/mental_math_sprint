@@ -1,7 +1,7 @@
 "use client";
 
 import Screen from "../screen";
-import { Seg, Switch } from "../ui";
+import { Seg } from "../ui";
 import { overviewStats } from "./stats";
 import type { EightyAttempt, EightySettings } from "./types";
 
@@ -13,7 +13,6 @@ export interface IntroScreenProps {
   loading: boolean;
   notice: string | null;
   onStart: () => void;
-  onOpenDashboard: () => void;
 }
 
 const PENALTY_OPTIONS = [
@@ -34,7 +33,6 @@ export default function IntroScreen({
   loading,
   notice,
   onStart,
-  onOpenDashboard,
 }: IntroScreenProps) {
   const { bestScore, averageScore, attemptCount } = overviewStats(attempts);
   // With nothing to show, a notice explains why, so it takes the record's place.
@@ -48,7 +46,7 @@ export default function IntroScreen({
         </h1>
         <p className="lead">
           80 multiple-choice questions in 8 minutes. That is 6 seconds each. Once you answer, you
-          can’t go back.
+          can’t go back. Each question you don’t reach costs 1 point.
         </p>
 
         <div className="slab">
@@ -83,12 +81,6 @@ export default function IntroScreen({
               value={settings.wrongPenalty}
             />
           </div>
-          <Switch
-            checked={settings.allowSkip}
-            note="Skipped and unreached questions cost 1 point each"
-            onChange={(allowSkip) => onSettingsChange({ ...settings, allowSkip })}
-            title="Allow skipping"
-          />
           <button className="btn hot big start" onClick={onStart} type="button">
             Start
           </button>
@@ -99,9 +91,6 @@ export default function IntroScreen({
             {notice}
           </p>
         ) : null}
-        <button className="link" onClick={onOpenDashboard} type="button">
-          See your dashboard
-        </button>
       </div>
     </Screen>
   );

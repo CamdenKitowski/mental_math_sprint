@@ -2,25 +2,23 @@
  * Statistics for the combined dashboard. Pure: every function accepts its input
  * in any order and leaves it untouched. Shapes are documented in types.ts.
  */
-import { categoryDisplayLabels, getCategory, getRunCategory, type CategoryId } from "../categories.ts";
-import { operationBreakdown } from "../eighty/stats.ts";
+import { getCategory, getRunCategory, isMissedCategory } from "../categories.ts";
 import type { EightyAttempt } from "../eighty/types.ts";
 import { shortDuration } from "../format.ts";
 import {
   OPERATIONS,
   compareLeaderboardRuns,
   isDurationSeconds,
-  type DurationSeconds,
   type GameRun,
   type Operation,
 } from "../game-domain.ts";
 import type {
-  ActivityDay,
   OperationTally,
   OperationTotals,
   Overview,
   ScoreEntry,
   SprintBracket,
+  SprintCategory,
   SprintRound,
 } from "./types.ts";
 
@@ -135,25 +133,19 @@ export function mergeRounds(...lists: Rounds[]): SprintRound[] {
   return [...new Map(lists.flat().map((round) => [round.id, round])).values()].sort(newestFirst);
 }
 
-/** Names a category and round length, told apart from the others in `rounds`. */
-function roundLabeller(rounds: Rounds): (categoryId: CategoryId, duration: DurationSeconds) => string {
-  const ids = [...new Set(rounds.map((round) => round.categoryId))];
-  const names = categoryDisplayLabels(ids.map(getCategory));
-  return (categoryId, duration) => {
-    const name = names.get(categoryId) ?? getCategory(categoryId).label;
-    return `${name}, ${shortDuration(duration)}`;
-  };
+/** Names a category and round length: "Classic, 2 min". */
+function roundLabel({ categoryId, duration }: Pick<SprintRound, "categoryId" | "duration">): string {
+  return `${getCategory(categoryId).label}, ${shortDuration(duration)}`;
 }
 
 /** Both games in one list, newest first. */
 export function scoreEntries(rounds: Rounds, attempts: Attempts): ScoreEntry[] {
-  const labelOf = roundLabeller(rounds);
   return [
     ...rounds.map((round) => ({
       game: "sprint" as const,
       id: round.id,
       endedAt: round.endedAt,
-      label: labelOf(round.categoryId, round.duration),
+      label: roundLabel(round),
       score: round.score,
       answered: round.answered,
       correct: round.correct,
@@ -223,38 +215,12 @@ export function overviewOf(entries: readonly ScoreEntry[], now: Date = new Date(
   };
 }
 
-/** The last `days` local days up to today, oldest first. */
-export function activityByDay(
-  entries: readonly ScoreEntry[],
-  days: number,
-  now: Date = new Date(),
-): ActivityDay[] {
-  const answers = new Map<string, { sprint: number; eighty: number }>();
-  for (let back = days - 1; back >= 0; back -= 1) {
-    answers.set(localDate(daysBefore(now, back)), { sprint: 0, eighty: 0 });
-  }
-  for (const entry of entries) {
-    const day = answers.get(localDate(new Date(entry.endedAt)));
-    if (day) day[entry.game] += entry.answered;
-  }
-  return [...answers].map(([date, counts]) => ({ date, ...counts }));
-}
-
-/** All four operations, pooled over both games. */
-export function operationTotals(rounds: Rounds, attempts: Attempts): OperationTotals[] {
-  const quiz = new Map(operationBreakdown(attempts).map((group) => [group.key, group]));
-
+/** All four operations, pooled over every round. */
+export function operationTotals(rounds: Rounds): OperationTotals[] {
   return OPERATIONS.map((operation) => {
-    const group = quiz.get(operation);
     const total = rounds.reduce(
       (sum, round) => addTallies(sum, round.operations[operation] ?? EMPTY_TALLY),
-      group
-        ? {
-            answered: group.answered,
-            correct: group.correct,
-            responseTimeMs: (group.averageResponseTimeMs ?? 0) * group.answered,
-          }
-        : EMPTY_TALLY,
+      EMPTY_TALLY,
     );
     return {
       operation,
@@ -268,7 +234,6 @@ export function operationTotals(rounds: Rounds, attempts: Attempts): OperationTo
 
 /** Most-played first. */
 export function sprintBrackets(rounds: Rounds): SprintBracket[] {
-  const labelOf = roundLabeller(rounds);
   const groups = new Map<string, SprintRound[]>();
   for (const round of [...rounds].sort(newestFirst).reverse()) {
     const key = `${round.categoryId}|${round.duration}`;
@@ -284,7 +249,7 @@ export function sprintBrackets(rounds: Rounds): SprintBracket[] {
         key,
         categoryId: latest.categoryId,
         duration: latest.duration,
-        label: labelOf(latest.categoryId, latest.duration),
+        label: roundLabel(latest),
         rounds: group,
         best: group.reduce((best, round) => (compareLeaderboardRuns(round, best) < 0 ? round : best)),
         latest,
@@ -292,4 +257,54 @@ export function sprintBrackets(rounds: Rounds): SprintBracket[] {
       };
     })
     .sort((a, b) => b.rounds.length - a.rounds.length || newestFirst(a.latest, b.latest));
+}
+
+/**
+ * The brackets offered in Sprint scores. Rounds of missed problems are left
+ * out: their problems change every time, so their scores don't compare.
+ */
+export function rankedBrackets(brackets: readonly SprintBracket[]): SprintBracket[] {
+  return brackets.filter(({ categoryId }) => !isMissedCategory(categoryId));
+}
+
+/** Groups brackets, given most played first, by category. Most-played category first. */
+export function sprintCategories(brackets: readonly SprintBracket[]): SprintCategory[] {
+  const groups = new Map<SprintBracket["categoryId"], SprintBracket[]>();
+  for (const bracket of brackets) {
+    const group = groups.get(bracket.categoryId);
+    if (group) group.push(bracket);
+    else groups.set(bracket.categoryId, [bracket]);
+  }
+
+  return [...groups]
+    .map(([id, group]) => ({
+      id,
+      label: getCategory(id).label,
+      roundCount: group.reduce((sum, { rounds }) => sum + rounds.length, 0),
+      brackets: group,
+    }))
+    .sort((a, b) => b.roundCount - a.roundCount);
+}
+
+/** The category's bracket of this length, or its most played one if it has none. */
+export function bracketInCategory(
+  { brackets }: SprintCategory,
+  duration: SprintBracket["duration"],
+): SprintBracket {
+  return brackets.find((bracket) => bracket.duration === duration) ?? brackets[0];
+}
+
+/**
+ * The bracket to show: the picked one, or the kind of round played last. A
+ * picked one can be missing, because it has no rounds in a shorter range.
+ */
+export function bracketOnShow(
+  brackets: readonly SprintBracket[],
+  picked: string | null,
+): SprintBracket | null {
+  return (
+    brackets.find(({ key }) => key === picked) ??
+    [...brackets].sort((a, b) => newestFirst(a.latest, b.latest))[0] ??
+    null
+  );
 }
