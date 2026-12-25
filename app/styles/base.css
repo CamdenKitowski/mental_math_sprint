@@ -1,0 +1,123 @@
+/* Tokens, page base, 3D canvas, top bar and screen transitions. The scene has its own colours in app/scene/scene.ts. */
+:root {
+  /* Room */
+  --room: #060d1d;          /* page, behind the canvas */
+  --room-up: #111c34;       /* solid fallback for glass */
+  --trough: rgba(3, 6, 16, .55); /* sunken controls */
+
+  /* Glass */
+  --smoke: rgba(12, 21, 42, .72);           /* slab body */
+  --smoke-strong: rgba(11, 19, 39, .9);     /* tooltip, dialog */
+  --glass-lip: rgba(221, 233, 246, .30);    /* lit top edge */
+  --glass-line: rgba(221, 233, 246, .12);   /* side edges, rules */
+  --glass-under: rgba(44, 57, 86, .85);     /* visible thickness */
+  --glint: rgba(221, 233, 246, .075);       /* light under the pointer */
+  --blur: 18px;
+  --thick: 7px;                             /* slab thickness */
+
+  /* Ink */
+  --bone: #dde9f6;
+  --bone-2: #adb8c5;
+  --bone-3: #8b96a2;
+  --on-bone: #0c162b;
+
+  /* The one hot light */
+  --hot: #5aa1fe;
+  --hot-under: #005dbb;
+  --on-hot: #041021;
+
+  /* Charts */
+  --c-right: #c7d3e0;
+  --c-wrong: #5aa1fe;
+  --c-skip: #76818c;
+  --c-none: #33405e;
+
+  /* Type: one family, its width axis is the voice */
+  --font: "Archivo", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --wide: 125%;
+  --t-xs: .8125rem;
+  --t-sm: .9375rem;
+  --t-md: 1.0625rem;
+  --t-lg: 1.375rem;
+  --t-xl: clamp(1.75rem, 1.2rem + 1.8vw, 2.75rem);
+  --t-score: clamp(7rem, 24vw, 21rem);
+  --t-problem-max: 15rem;
+
+  /* Space */
+  --s1: .25rem; --s2: .5rem; --s3: .75rem; --s4: 1rem;
+  --s5: 1.5rem; --s6: 2.25rem; --s7: 3.5rem;
+  --edge: clamp(1rem, 3.4vw, 3.25rem);
+
+  /* Shape */
+  --r-slab: 6px;
+  --r-ctl: 4px;
+  --shadow: 0 34px 60px -24px rgba(0, 0, 0, .85);
+
+  /* Motion */
+  --move: 600ms;                             /* camera and screens */
+  --out: cubic-bezier(.12, .84, .2, 1);
+}
+
+/* ---------- Base ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--room); color-scheme: dark; -webkit-text-size-adjust: 100%; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; color: var(--bone); font: 400 var(--t-sm)/1.5 var(--font);
+  font-variant-numeric: tabular-nums lining-nums; font-feature-settings: "tnum", "lnum"; overflow-x: clip; }
+h1, h2, h3, p, ul, ol, dl, dd, fieldset { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+fieldset { border: 0; min-width: 0; }
+button, input { font: inherit; color: inherit; font-variant-numeric: inherit; }
+button { cursor: pointer; }
+a { color: inherit; }
+h1:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; }
+.sr, .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ico { width: .8em; height: .8em; flex: none; stroke: currentColor; stroke-width: 3.2; fill: none; stroke-linecap: square; }
+
+/* ---------- Scene and its static stand-in ---------- */
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
+.nogl #scene { display: none; }
+.nogl { background:
+  radial-gradient(60vw 50vh at 8% -5%, rgba(90, 161, 254, .20), transparent 70%),
+  radial-gradient(60vw 60vh at 96% 0%, rgba(150, 215, 255, .15), transparent 70%), var(--room); background-attachment: fixed; }
+.nogl .gl-only { display: none; }
+#app { position: relative; z-index: 1; }
+
+/* ---------- Top bar ---------- */
+.bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s5); padding: var(--s4) var(--edge); position: relative; z-index: 3; }
+.brand { font-weight: 700; font-stretch: var(--wide); text-decoration: none; font-size: var(--t-md); white-space: nowrap; }
+.bar .tabs { display: flex; gap: var(--s5); }
+.bar nav button { position: relative; background: none; border: 0; color: var(--bone-2); font-weight: 500; padding: .6rem 0; white-space: nowrap; }
+.bar nav button:hover { color: var(--bone); }
+.bar nav button::after { content: ""; position: absolute; left: 0; right: 0; bottom: .25rem; height: 3px; background: var(--hot); transform: scaleX(0); transition: transform 260ms var(--out); }
+.bar nav button[aria-selected="true"] { color: var(--bone); }
+.bar nav button[aria-selected="true"]::after { transform: scaleX(1); }
+
+@media (pointer: coarse) { .bar nav button { min-width: 44px; min-height: 44px; } }
+@media (forced-colors: active) { .bar nav button::after { forced-color-adjust: none; } }
+
+/* ---------- Screens: arrive and leave through the space ---------- */
+/* Clipped, or an arriving screen widens the page on phones. */
+#view { position: relative; overflow-x: clip; }
+.screen { padding: var(--s4) var(--edge) var(--s7); max-width: 1560px; margin: 0 auto; --dx: 0; --dz: 1; }
+.screen.enter { transform-origin: 50% 45vh; animation: arrive var(--move) var(--out) backwards; }
+.screen.enter .slab { animation: clear 420ms ease-out backwards; }
+@keyframes arrive { from { transform: perspective(1100px) translate3d(calc(var(--dx) * 34vw), 0, calc(var(--dz) * -620px)) rotateY(calc(var(--dx) * -14deg)); } }
+@keyframes clear { from { opacity: 0; } }
+.exit { position: fixed; left: 0; right: 0; z-index: 2; pointer-events: none; overflow: clip; transform-origin: 50% calc(45vh - var(--top, 0px)); animation: leave 300ms ease-in forwards; }
+@keyframes leave { to { opacity: 0; transform: perspective(1100px) translate3d(calc(var(--dx) * -30vw), 0, calc(var(--dz) * 480px)) rotateY(calc(var(--dx) * 12deg)); } }
+.title { font-size: var(--t-xl); font-weight: 650; font-stretch: var(--wide); line-height: 1.05; letter-spacing: -.02em; }
+
+/* ---------- Smaller windows ---------- */
+@media (max-width: 47.5em) {
+  :root { --s5: 1.125rem; --s6: 1.75rem; }
+  .bar { flex-direction: column; align-items: stretch; gap: 0; padding-top: var(--s3); padding-bottom: var(--s2); }
+  .bar .tabs { justify-content: space-between; gap: var(--s2); }
+  .bar nav button { font-size: var(--t-xs); }
+}
+
+/* ---------- Preferences ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .exit { display: none; }
+}

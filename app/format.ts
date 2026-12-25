@@ -6,8 +6,8 @@ export function durationLabel(duration: DurationSeconds): string {
   return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
 }
 
-export function compactDurationLabel(duration: DurationSeconds): string {
-  return duration < 60 ? `${duration}s` : `${duration / 60}m`;
+export function shortDuration(duration: DurationSeconds): string {
+  return duration < 60 ? `${duration} sec` : `${duration / 60} min`;
 }
 
 export function durationAdjective(duration: DurationSeconds): string {
@@ -43,5 +43,12 @@ export function formatShortDate(isoDate: string): string {
   return new Intl.DateTimeFormat(undefined, {
     month: "short",
     day: "numeric",
+  }).format(new Date(isoDate));
+}
+
+export function formatShortTime(isoDate: string): string {
+  return new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
   }).format(new Date(isoDate));
 }

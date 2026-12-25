@@ -92,7 +92,7 @@ export function validateDraft(draft: SettingsDraft): DraftValidation {
   if (activeValues.some((value) => value === null)) {
     return {
       settings: null,
-      errors: ["Use whole numbers within the safe integer range."],
+      errors: ["Use whole numbers in every box."],
     };
   }
 

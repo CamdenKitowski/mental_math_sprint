@@ -11,6 +11,9 @@ import type {
   Problem,
 } from "./game-domain.ts";
 import { getRunCategory, type CategoryId } from "./categories.ts";
+import { isSprintRound } from "./dashboard/stats.ts";
+import type { SprintRound } from "./dashboard/types.ts";
+import type { MissedEntry } from "./missed-problems.ts";
 
 export const MAX_SAVED_RUNS = 200;
 export const MAX_SAVED_RUNS_PER_DURATION = 40;
@@ -121,6 +124,8 @@ function isSettings(value: unknown, duration: DurationSeconds): boolean {
     return false;
   }
 
+  if (value.missed !== undefined && !isNonEmptyString(value.missed)) return false;
+
   return validateGameSettings(value as unknown as GameSettings).valid;
 }
 
@@ -135,7 +140,8 @@ function isProblem(value: unknown): value is Problem {
     isSafeInteger(value.right) &&
     isNonEmptyString(value.operator) &&
     isSafeInteger(value.answer) &&
-    isNonEmptyString(value.prompt);
+    isNonEmptyString(value.prompt) &&
+    (value.section === undefined || isNonEmptyString(value.section));
 
   if (!fieldsAreValid) return false;
 
@@ -375,6 +381,38 @@ export async function loadRuns(): Promise<GameRun[]> {
   return (await loadRunsWithStatus()).runs;
 }
 
+function isMissedEntry(value: unknown): value is MissedEntry {
+  return (
+    isRecord(value) &&
+    isNonEmptyString(value.id) &&
+    isProblem(value.problem) &&
+    typeof value.givenAnswer === "string" &&
+    isNonNegativeFiniteNumber(value.missedAtMs) &&
+    isNonEmptyString(value.categoryId) &&
+    isNonEmptyString(value.runCategoryId) &&
+    isDuration(value.duration)
+  );
+}
+
+/**
+ * Every wrong answer across all stored rounds, including old rounds the
+ * leaderboard no longer lists. Resolves to null on failure.
+ */
+export async function loadMissedEntries(): Promise<MissedEntry[] | null> {
+  try {
+    const response = await fetch("/api/missed", {
+      headers: { accept: "application/json" },
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+    const payload: unknown = await response.json();
+    if (!isRecord(payload) || !Array.isArray(payload.missed)) return null;
+    return payload.missed.filter(isMissedEntry);
+  } catch {
+    return null;
+  }
+}
+
 /** One leaderboard bracket: a category at a round length. */
 export interface ClearScope {
   categoryId: CategoryId;
@@ -419,5 +457,36 @@ export async function saveRun(run: GameRun): Promise<boolean> {
     return response.ok;
   } catch {
     return false;
+  }
+}
+
+/** One saved round with its problem log, or null when it's missing or can't be loaded. */
+export async function loadRun(id: string): Promise<GameRun | null> {
+  try {
+    const response = await fetch(`/api/runs?id=${encodeURIComponent(id)}`, {
+      headers: { accept: "application/json" },
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+    const payload: unknown = await response.json();
+    return isRecord(payload) && isGameRun(payload.run) ? payload.run : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Every saved round without its log, including those the leaderboard's cap leaves out; null on failure. */
+export async function loadSprintRounds(): Promise<SprintRound[] | null> {
+  try {
+    const response = await fetch("/api/rounds", {
+      headers: { accept: "application/json" },
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+    const payload: unknown = await response.json();
+    if (!isRecord(payload) || !Array.isArray(payload.rounds)) return null;
+    return payload.rounds.filter(isSprintRound);
+  } catch {
+    return null;
   }
 }

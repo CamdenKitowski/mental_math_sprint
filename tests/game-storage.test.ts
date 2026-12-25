@@ -288,7 +288,7 @@ test("leaderboard lists every preset plus custom setups that have runs", () => {
     settings: { ...makeRun(2).settings, operations: ["addition"] },
   };
   const ids = listLeaderboardCategories([classicRun, additionRun]).map((c) => c.id);
-  assert.deepEqual(ids.slice(0, 4), ["classic", "warm-up", "times-tables", "challenge"]);
-  assert.equal(ids.length, 5);
-  assert.equal(ids[4], getRunCategory(additionRun).id);
+  assert.deepEqual(ids.slice(0, 3), ["classic", "times-tables", "challenge"]);
+  assert.equal(ids.length, 4);
+  assert.equal(ids[3], getRunCategory(additionRun).id);
 });

@@ -11,6 +11,7 @@ import {
 } from "react";
 import {
   DEFAULT_GAME_SETTINGS,
+  cloneDefaultSettings,
   createAnswerLog,
   finalizeGameRun,
   generateProblem,
@@ -18,28 +19,21 @@ import {
   validateGameSettings,
   type AnswerLog,
   type DurationSeconds,
-  type GameRun,
   type GameSettings,
   type Problem,
 } from "./game-domain";
 import { getCategoryForSettings, getRunCategory, type CategoryId } from "./categories";
-import {
-  clearRuns,
-  loadRunsWithStatus,
-  normalizeRuns,
-  saveRun,
-  type ClearScope,
-  type StorageLoadStatus,
-} from "./game-storage";
+import { useFocusMode } from "./focus-mode";
 import { durationLabel } from "./format";
 import GameScreen from "./game-screen";
-import LeaderboardPanel from "./leaderboard-panel";
+import MissedScreen from "./missed-screen";
 import {
-  loadLastSettings,
-  loadPracticeMode,
-  saveLastSettings,
-  savePracticeMode,
-} from "./preferences";
+  createProblemDealer,
+  missedRoundProblems,
+  type MissedSection,
+} from "./missed-problems";
+import { useNav } from "./nav";
+import { loadLastSettings, saveLastSettings } from "./preferences";
 import ResultsScreen from "./results-screen";
 import type { AnswerFeedback } from "./screen-types";
 import {
@@ -48,36 +42,21 @@ import {
   validateDraft,
   type SettingsDraft,
 } from "./settings-draft";
+import ScoresScreen from "./scores-screen";
 import SetupScreen from "./setup-screen";
+import { useSprintStore } from "./sprint-store";
 
-type Phase = "setup" | "playing" | "results";
-
-function getStorageNotice(
-  status: StorageLoadStatus,
-  rejectedCount: number,
-): string | null {
-  if (status === "unavailable") {
-    return "The leaderboard is temporarily unavailable. New rounds will still work.";
-  }
-  if (status === "corrupt") {
-    return "Saved rounds couldn’t be loaded. New rounds will still work.";
-  }
-  if (status === "recovered") {
-    return rejectedCount > 0
-      ? `History loaded, but ${rejectedCount} invalid ${rejectedCount === 1 ? "run was" : "runs were"} skipped.`
-      : "Your saved history was updated to the latest format.";
-  }
-  return null;
-}
+type Phase = "idle" | "playing";
 
 export default function MentalMathGame() {
-  const [phase, setPhase] = useState<Phase>("setup");
+  const { route, navigate } = useNav();
+  const { runs, missedEntries, notice, viewedRun, latestRunId, viewRun, finishRun, clear } =
+    useSprintStore();
+  const [phase, setPhase] = useState<Phase>("idle");
   const [draft, setDraft] = useState<SettingsDraft>(() =>
     settingsToDraft(DEFAULT_GAME_SETTINGS),
   );
-  const [practiceMode, setPracticeMode] = useState(false);
   const [roundId, setRoundId] = useState(0);
-  const [roundCategory, setRoundCategory] = useState<CategoryId>("classic");
   const [roundDuration, setRoundDuration] = useState<DurationSeconds>(
     DEFAULT_GAME_SETTINGS.duration,
   );
@@ -92,57 +71,49 @@ export default function MentalMathGame() {
   const [answerInputMode, setAnswerInputMode] = useState<"numeric" | "text">(
     "numeric",
   );
-  const [runs, setRuns] = useState<GameRun[]>([]);
-  const [viewedRun, setViewedRun] = useState<GameRun | null>(null);
-  /** The run just played this session, so its results read "Round complete". */
-  const [latestRunId, setLatestRunId] = useState<string | null>(null);
+  const [missedSection, setMissedSection] = useState<MissedSection>("all");
+  const [missedDuration, setMissedDuration] = useState<DurationSeconds>(
+    DEFAULT_GAME_SETTINGS.duration,
+  );
   const [leaderboardDuration, setLeaderboardDuration] =
     useState<DurationSeconds>(DEFAULT_GAME_SETTINGS.duration);
   const [leaderboardCategory, setLeaderboardCategory] =
     useState<CategoryId>("classic");
-  const [historyNotice, setHistoryNotice] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
 
   const answerInputRef = useRef<HTMLInputElement>(null);
   const answerRef = useRef("");
-  const setupHeadingRef = useRef<HTMLHeadingElement>(null);
-  const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
   const timerIdRef = useRef<number | null>(null);
-  const phaseRef = useRef<Phase>("setup");
+  const phaseRef = useRef<Phase>("idle");
   const activeSettingsRef = useRef<GameSettings | null>(null);
   const activeProblemRef = useRef<Problem | null>(null);
   const answerLogsRef = useRef<AnswerLog[]>([]);
+  /** Supplies the round's next problem: newly generated, or from the missed log. */
+  const nextProblemRef = useRef<(() => Problem) | null>(null);
   const startedAtMsRef = useRef(0);
   const problemStartedAtMsRef = useRef(0);
   const deadlineMsRef = useRef(0);
   const tenSecondAnnouncementRef = useRef(false);
-  /** Set once history is cleared, so a slow initial load can't restore it. */
-  const historyClearedRef = useRef(false);
 
   const draftValidation = useMemo(() => validateDraft(draft), [draft]);
+
+  // Hide the tab bar while the clock is running.
+  useFocusMode("sprint", phase === "playing");
 
   useEffect(() => {
     let cancelled = false;
 
     // Preferences live in localStorage, which the server render can't see, so
-    // they are applied after hydration alongside the leaderboard load.
+    // they are applied after hydration.
     void Promise.resolve().then(() => {
       if (cancelled) return;
       const lastSettings = loadLastSettings();
       if (lastSettings) {
         setDraft(settingsToDraft(lastSettings));
         setLeaderboardDuration(lastSettings.duration);
+        setMissedDuration(lastSettings.duration);
         setLeaderboardCategory(getCategoryForSettings(lastSettings).id);
       }
-      setPracticeMode(loadPracticeMode());
-    });
-
-    void loadRunsWithStatus().then((loaded) => {
-      if (cancelled || historyClearedRef.current) return;
-      // Merge rather than replace: a round may have finished before this
-      // (possibly slow) first load came back.
-      setRuns((previousRuns) => normalizeRuns([...previousRuns, ...loaded.runs]).runs);
-      setHistoryNotice(getStorageNotice(loaded.status, loaded.rejectedCount));
     });
 
     return () => {
@@ -156,16 +127,10 @@ export default function MentalMathGame() {
     }
   }, [currentProblem, phase]);
 
-  useEffect(() => {
-    if (phase === "results" && viewedRun) {
-      resultsHeadingRef.current?.focus();
-    }
-  }, [phase, viewedRun]);
-
   const finalizeRound = useCallback(() => {
     if (phaseRef.current !== "playing") return;
 
-    phaseRef.current = "results";
+    phaseRef.current = "idle";
     if (timerIdRef.current !== null) {
       window.clearInterval(timerIdRef.current);
       timerIdRef.current = null;
@@ -190,23 +155,14 @@ export default function MentalMathGame() {
     setAnswer("");
     setAnswerError(null);
     setFeedback(null);
-    setViewedRun(run);
     setLeaderboardDuration(run.duration);
     setLeaderboardCategory(getRunCategory(run).id);
-    setPhase("results");
+    setPhase("idle");
     setAnnouncement("Round complete. Your results are ready.");
-    setLatestRunId(run.id);
-    setRuns((previousRuns) => normalizeRuns([run, ...previousRuns]).runs);
-    setHistoryNotice(null);
-
-    void saveRun(run).then((saved) => {
-      if (!saved) {
-        setHistoryNotice(
-          "This result is visible now, but it couldn’t be saved to the leaderboard.",
-        );
-      }
-    });
-  }, []);
+    // Back can change the page behind a running round; its results are on Sprint.
+    navigate("sprint");
+    finishRun(run);
+  }, [finishRun, navigate]);
 
   useEffect(() => {
     if (phase !== "playing") return;
@@ -242,14 +198,19 @@ export default function MentalMathGame() {
     };
   }, [finalizeRound, phase]);
 
-  const startRound = useCallback((settings: GameSettings) => {
+  /** Pass `missedProblems` to play those instead of generating new ones. */
+  const startRound = useCallback((settings: GameSettings, missedProblems?: readonly Problem[]) => {
     if (phaseRef.current === "playing") return;
     if (!validateGameSettings(settings).valid) return;
 
-    const firstProblem = generateProblem(settings);
+    const nextProblem = missedProblems
+      ? createProblemDealer(missedProblems)
+      : () => generateProblem(settings);
+    const firstProblem = nextProblem();
     const startedAtMs = Date.now();
 
-    saveLastSettings(settings);
+    if (!missedProblems) saveLastSettings(settings);
+    nextProblemRef.current = nextProblem;
     activeSettingsRef.current = settings;
     activeProblemRef.current = firstProblem;
     answerLogsRef.current = [];
@@ -266,15 +227,40 @@ export default function MentalMathGame() {
     setFeedback(null);
     setAnsweredCount(0);
     setAnswerInputMode(
-      settingsMayProduceNegativeAnswer(settings) ? "text" : "numeric",
+      (
+        missedProblems
+          ? missedProblems.some((problem) => problem.answer < 0)
+          : settingsMayProduceNegativeAnswer(settings)
+      )
+        ? "text"
+        : "numeric",
     );
     setRoundId((id) => id + 1);
-    setRoundCategory(getCategoryForSettings(settings).id);
     setRoundDuration(settings.duration);
     setTimeRemaining(settings.duration);
     setAnnouncement(`Round started. ${durationLabel(settings.duration)}.`);
     setPhase("playing");
-  }, []);
+    // The round and its results belong to the Sprint page, wherever it began.
+    navigate("sprint");
+  }, [navigate]);
+
+  const startMissedRound = (
+    section: MissedSection,
+    duration: DurationSeconds,
+    fallback: readonly Problem[] = [],
+  ) => {
+    const missed = missedRoundProblems(missedEntries, section);
+    const problems = missed.length > 0 ? missed : fallback;
+    if (problems.length === 0) return;
+    setMissedSection(section);
+    setMissedDuration(duration);
+    startRound({ ...cloneDefaultSettings(), duration, missed: section }, problems);
+  };
+
+  /** Puts a round's settings back in the form; missed rounds have none to restore. */
+  const restoreDraft = (settings: GameSettings | null | undefined) => {
+    if (settings && settings.missed === undefined) setDraft(settingsToDraft(settings));
+  };
 
   const submitCurrentAnswer = () => {
     if (phaseRef.current !== "playing") return;
@@ -289,21 +275,21 @@ export default function MentalMathGame() {
       return;
     }
     if (parseIntegerAnswer(submittedAnswer) === null) {
-      setAnswerError("Enter a whole number, then press Esc.");
+      setAnswerError("Type a whole number first.");
       answerInputRef.current?.focus();
       return;
     }
 
     const problem = activeProblemRef.current;
-    const settings = activeSettingsRef.current;
-    if (!problem || !settings) return;
+    const getNextProblem = nextProblemRef.current;
+    if (!problem || !getNextProblem) return;
 
     const answeredAtMs = Date.now();
     const log = createAnswerLog(problem, submittedAnswer, {
       problemStartedAtMs: problemStartedAtMsRef.current,
       answeredAtMs,
     });
-    const nextProblem = generateProblem(settings);
+    const nextProblem = getNextProblem();
 
     answerLogsRef.current = [...answerLogsRef.current, log];
     activeProblemRef.current = nextProblem;
@@ -313,13 +299,7 @@ export default function MentalMathGame() {
     setCurrentProblem(nextProblem);
     setAnswer("");
     setAnswerError(null);
-    if (practiceMode) {
-      setFeedback({
-        id: log.id,
-        correct: log.status === "correct",
-        answer: problem.answer,
-      });
-    }
+    setFeedback({ id: log.id, correct: log.status === "correct" });
   };
 
   const handleAnswerKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -335,26 +315,33 @@ export default function MentalMathGame() {
     if (answerError) setAnswerError(null);
   };
 
-  const handlePracticeModeChange = (enabled: boolean) => {
-    setPracticeMode(enabled);
-    savePracticeMode(enabled);
-  };
-
   const playAgain = () => {
-    if (viewedRun) startRound(viewedRun.settings);
+    if (!viewedRun) return;
+    const { settings, logs } = viewedRun;
+    if (settings.missed === undefined) {
+      startRound(settings);
+      return;
+    }
+    // Use the log as it is now; if it has been cleared, repeat this round's problems.
+    startMissedRound(
+      settings.missed as MissedSection,
+      settings.duration,
+      logs.map((log) => log.problem),
+    );
   };
 
   const endRound = () => {
     if (phaseRef.current !== "playing") return;
 
     const settings = activeSettingsRef.current;
-    phaseRef.current = "setup";
+    phaseRef.current = "idle";
     if (timerIdRef.current !== null) {
       window.clearInterval(timerIdRef.current);
       timerIdRef.current = null;
     }
 
-    if (settings) setDraft(settingsToDraft(settings));
+    restoreDraft(settings);
+    nextProblemRef.current = null;
     activeSettingsRef.current = null;
     activeProblemRef.current = null;
     answerLogsRef.current = [];
@@ -370,68 +357,19 @@ export default function MentalMathGame() {
     setFeedback(null);
     setAnsweredCount(0);
     setTimeRemaining(settings?.duration ?? DEFAULT_GAME_SETTINGS.duration);
-    setViewedRun(null);
-    setPhase("setup");
+    viewRun(null);
+    navigate("sprint");
+    setPhase("idle");
     setAnnouncement("Round ended. Settings ready to edit.");
-    window.requestAnimationFrame(() => setupHeadingRef.current?.focus());
   };
 
   const changeSettings = () => {
-    const settings = viewedRun?.settings ?? activeSettingsRef.current;
-    if (settings) setDraft(settingsToDraft(settings));
-    phaseRef.current = "setup";
-    setPhase("setup");
-    setViewedRun(null);
+    restoreDraft(viewedRun?.settings);
+    viewRun(null);
     setAnnouncement("Settings ready to edit.");
-    window.requestAnimationFrame(() => setupHeadingRef.current?.focus());
   };
 
-  const viewSavedRun = (run: GameRun) => {
-    phaseRef.current = "results";
-    setViewedRun(run);
-    setPhase("results");
-  };
-
-  /**
-   * Deletes saved runs on the server: everything, or one leaderboard bracket.
-   * The leaderboard asks the player to confirm first and announces the result.
-   */
-  const clearHistory = async (scope?: ClearScope): Promise<number | null> => {
-    const deleted = await clearRuns(scope);
-    if (deleted === null) return null;
-
-    historyClearedRef.current = true;
-    const inScope = (run: GameRun) =>
-      !scope ||
-      (run.duration === scope.duration && getRunCategory(run).id === scope.categoryId);
-    setRuns((previousRuns) => previousRuns.filter((run) => !inScope(run)));
-    setHistoryNotice(null);
-
-    // A deleted run can't stay open on the results screen.
-    if (phaseRef.current === "results" && viewedRun && inScope(viewedRun)) {
-      phaseRef.current = "setup";
-      setDraft(settingsToDraft(viewedRun.settings));
-      setViewedRun(null);
-      setPhase("setup");
-    }
-    return deleted;
-  };
-
-  const leaderboard = (
-    <LeaderboardPanel
-      category={leaderboardCategory}
-      duration={leaderboardDuration}
-      historyNotice={historyNotice}
-      onCategoryChange={setLeaderboardCategory}
-      onClearHistory={clearHistory}
-      onDurationChange={setLeaderboardDuration}
-      onViewRun={viewSavedRun}
-      runs={runs}
-      viewedRunId={phase === "results" && viewedRun ? viewedRun.id : null}
-    />
-  );
-
-  let screen: ReactNode;
+  let screen: ReactNode = null;
   if (phase === "playing" && currentProblem) {
     screen = (
       <GameScreen
@@ -439,52 +377,62 @@ export default function MentalMathGame() {
         answerError={answerError}
         answerInputMode={answerInputMode}
         answeredCount={answeredCount}
-        categoryId={roundCategory}
         duration={roundDuration}
         feedback={feedback}
         inputRef={answerInputRef}
+        key={roundId}
         onAnswerChange={handleAnswerChange}
         onAnswerKeyDown={handleAnswerKeyDown}
         onEndRound={endRound}
-        practiceMode={practiceMode}
+        onSubmit={submitCurrentAnswer}
         problem={currentProblem}
-        roundId={roundId}
         timeRemaining={timeRemaining}
       />
     );
-  } else if (phase === "results" && viewedRun) {
+  } else if (route === "scores") {
     screen = (
-      <main className="app-shell results-shell">
-        <div className="results-layout">
-          <ResultsScreen
-            headingRef={resultsHeadingRef}
-            isLatestRun={latestRunId === viewedRun.id}
-            onChangeSettings={changeSettings}
-            onPlayAgain={playAgain}
-            run={viewedRun}
-            runs={runs}
-          />
-          {leaderboard}
-        </div>
-      </main>
+      <ScoresScreen
+        category={leaderboardCategory}
+        duration={leaderboardDuration}
+        historyNotice={notice}
+        onCategoryChange={setLeaderboardCategory}
+        onClearHistory={clear}
+        onDurationChange={setLeaderboardDuration}
+        runs={runs}
+      />
     );
-  } else {
+  } else if (route === "missed") {
     screen = (
-      <main className="app-shell results-shell">
-        <div className="results-layout setup-layout">
-          <SetupScreen
-            draft={draft}
-            headingRef={setupHeadingRef}
-            historyNotice={historyNotice}
-            onDraftChange={setDraft}
-            onPracticeModeChange={handlePracticeModeChange}
-            onStart={startRound}
-            practiceMode={practiceMode}
-            validation={draftValidation}
-          />
-          {leaderboard}
-        </div>
-      </main>
+      <MissedScreen
+        duration={missedDuration}
+        entries={missedEntries}
+        onDurationChange={setMissedDuration}
+        onSectionChange={setMissedSection}
+        onStart={startMissedRound}
+        section={missedSection}
+      />
+    );
+  } else if (route === "sprint" && viewedRun) {
+    screen = (
+      <ResultsScreen
+        historyNotice={notice}
+        isLatestRun={latestRunId === viewedRun.id}
+        key={viewedRun.id}
+        onChangeSettings={changeSettings}
+        onPlayAgain={playAgain}
+        run={viewedRun}
+        runs={runs}
+      />
+    );
+  } else if (route === "sprint") {
+    screen = (
+      <SetupScreen
+        draft={draft}
+        historyNotice={notice}
+        onDraftChange={setDraft}
+        onStart={startRound}
+        validation={draftValidation}
+      />
     );
   }
 

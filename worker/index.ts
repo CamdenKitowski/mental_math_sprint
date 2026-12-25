@@ -2,8 +2,11 @@
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
 import { getRunCategory, type CategoryId } from "../app/categories";
-import { isDurationSeconds } from "../app/game-domain";
+import { sprintRoundFromRun } from "../app/dashboard/stats";
+import { isDurationSeconds, type GameRun } from "../app/game-domain";
 import { isGameRun, normalizeRuns } from "../app/game-storage";
+import { missedEntriesFromRun } from "../app/missed-problems";
+import { handleEightyRequest } from "./eighty-api";
 
 interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement;
@@ -39,6 +42,9 @@ interface ExecutionContext {
 }
 
 const LEADERBOARD_PATH = "/api/runs";
+const MISSED_PATH = "/api/missed";
+const ROUNDS_PATH = "/api/rounds";
+const EIGHTY_PATH = "/api/eighty";
 const MAX_REQUEST_LENGTH = 500_000;
 
 function json(data: unknown, status = 200): Response {
@@ -220,11 +226,42 @@ async function deleteLeaderboardRuns(
   return json({ ok: true, deleted: ids.length });
 }
 
+/** Every stored run that is still valid, newest first, without the leaderboard's cap. */
+async function loadAllRuns(db: D1Database): Promise<GameRun[]> {
+  await ensureLeaderboardTable(db);
+  const result = await db
+    .prepare("SELECT payload FROM game_runs ORDER BY ended_at DESC")
+    .all<{ payload: string }>();
+  return (result.results ?? []).flatMap(({ payload }) => parseRun(payload) ?? []);
+}
+
+async function loadMissed(db: D1Database): Promise<Response> {
+  return json({ missed: (await loadAllRuns(db)).flatMap(missedEntriesFromRun) });
+}
+
+/** Rounds without their problem logs, for the dashboard. */
+async function loadRounds(db: D1Database): Promise<Response> {
+  return json({ rounds: (await loadAllRuns(db)).map(sprintRoundFromRun) });
+}
+
+async function loadRunById(id: string, db: D1Database): Promise<Response> {
+  await ensureLeaderboardTable(db);
+  const row = await db
+    .prepare("SELECT payload FROM game_runs WHERE id = ?")
+    .bind(id)
+    .first<{ payload: string }>();
+  const run = row && parseRun(row.payload);
+  return run ? json({ run }) : json({ error: "Run not found." }, 404);
+}
+
 async function handleLeaderboardRequest(
   request: Request,
   db: D1Database,
 ): Promise<Response> {
-  if (request.method === "GET") return loadLeaderboard(db);
+  if (request.method === "GET") {
+    const id = new URL(request.url).searchParams.get("id");
+    return id === null ? loadLeaderboard(db) : loadRunById(id, db);
+  }
   if (request.method === "POST") return saveLeaderboardRun(request, db);
   if (request.method === "DELETE") return deleteLeaderboardRuns(request, db);
   return new Response(null, {
@@ -249,6 +286,39 @@ const worker = {
       } catch (error) {
         console.error("Leaderboard request failed", error);
         return json({ error: "Leaderboard is temporarily unavailable." }, 503);
+      }
+    }
+
+    if (url.pathname === MISSED_PATH) {
+      if (request.method !== "GET") {
+        return new Response(null, { status: 405, headers: { allow: "GET" } });
+      }
+      try {
+        return await loadMissed(env.DB);
+      } catch (error) {
+        console.error("Missed problems request failed", error);
+        return json({ error: "Missed problems are temporarily unavailable." }, 503);
+      }
+    }
+
+    if (url.pathname === ROUNDS_PATH) {
+      if (request.method !== "GET") {
+        return new Response(null, { status: 405, headers: { allow: "GET" } });
+      }
+      try {
+        return await loadRounds(env.DB);
+      } catch (error) {
+        console.error("Rounds request failed", error);
+        return json({ error: "Saved rounds are temporarily unavailable." }, 503);
+      }
+    }
+
+    if (url.pathname === EIGHTY_PATH) {
+      try {
+        return await handleEightyRequest(request, env.DB);
+      } catch (error) {
+        console.error("80 in 8 request failed", error);
+        return json({ error: "Quiz history is temporarily unavailable." }, 503);
       }
     }
 

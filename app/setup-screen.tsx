@@ -1,16 +1,18 @@
 "use client";
 
-import { useId, type CSSProperties, type FormEvent } from "react";
+import { useId, useLayoutEffect, useRef, type FormEvent } from "react";
 import { getCategory, getCategoryForSettings, ROUND_CATEGORIES } from "./categories";
-import { durationAdjective } from "./format";
 import {
   DURATION_OPTIONS,
   OPERATIONS,
   OPERATION_LABELS,
-  OPERATION_SYMBOLS,
-  type DurationSeconds,
+  parseIntegerAnswer,
+  validateRange,
   type Operation,
 } from "./game-domain";
+import { shortDuration } from "./format";
+import { scene } from "./scene/scene";
+import Screen from "./screen";
 import type { SetupScreenProps } from "./screen-types";
 import {
   settingsToDraft,
@@ -20,68 +22,31 @@ import {
   type RangeSide,
   type SettingsDraft,
 } from "./settings-draft";
+import { FLAT_SIGNS, Seg, TickIcon } from "./ui";
 
-interface Family {
-  group: RangeGroup;
-  title: string;
-  operations: readonly [Operation, Operation];
-  hint: string;
-}
-
-const FAMILIES: readonly Family[] = [
-  {
-    group: "addition",
-    title: "Addition & Subtraction",
-    operations: ["addition", "subtraction"],
-    hint: "Subtraction is shown as (a + b) − a, with a from the first range.",
-  },
-  {
-    group: "multiplication",
-    title: "Multiplication & Division",
-    operations: ["multiplication", "division"],
-    hint: "Division is shown as (a × b) ÷ a, with a from the first range.",
-  },
+const RANGE_GROUPS: readonly { group: RangeGroup; title: string }[] = [
+  { group: "addition", title: "Add and subtract" },
+  { group: "multiplication", title: "Multiply and divide" },
 ];
 
-const SIDES: readonly { side: RangeSide; label: string; aria: string }[] = [
-  { side: "left", label: "First number", aria: "first number" },
-  { side: "right", label: "Second number", aria: "second number" },
+const SIDES: readonly { side: RangeSide; label: string }[] = [
+  { side: "left", label: "First number" },
+  { side: "right", label: "Second number" },
 ];
+
+const LENGTHS = DURATION_OPTIONS.map((duration) => [duration, shortDuration(duration)] as const);
 
 /** Categories that a preset button can apply (everything except custom). */
-const PRESET_CATEGORIES = ROUND_CATEGORIES.flatMap((category) =>
+const PRESETS = ROUND_CATEGORIES.flatMap((category) =>
   category.preset ? [{ ...category, preset: category.preset }] : [],
 );
 
-/** Exposes a category color to CSS as `var(--cat)`. */
-function categoryStyle(color: string): CSSProperties {
-  return { "--cat": color } as CSSProperties;
-}
-
-function shortDuration(duration: DurationSeconds): string {
-  return duration < 60 ? `${duration} sec` : `${duration / 60} min`;
-}
-
-function operationSummary(operations: readonly Operation[]): string {
-  if (operations.length === 0) return "No operations selected";
-  if (operations.length === OPERATIONS.length) return "All four operations";
-  const parts: string[] = [];
-  for (const family of FAMILIES) {
-    const chosen = family.operations.filter((operation) => operations.includes(operation));
-    if (chosen.length === 2) parts.push(family.title);
-    else if (chosen.length === 1) parts.push(OPERATION_LABELS[chosen[0]]);
-  }
-  if (parts.length === 1) return parts[0];
-  return `${parts.slice(0, -1).join(", ")} & ${parts[parts.length - 1]}`;
-}
-
 function toggleOperation(current: SettingsDraft, operation: Operation): SettingsDraft {
-  const selected = current.operations.includes(operation);
   return {
     ...current,
-    operations: selected
-      ? current.operations.filter((item) => item !== operation)
-      : OPERATIONS.filter((item) => item === operation || current.operations.includes(item)),
+    operations: OPERATIONS.filter(
+      (item) => (item === operation) !== current.operations.includes(item),
+    ),
   };
 }
 
@@ -104,17 +69,114 @@ function updateRange(
   };
 }
 
+/** Which ends of one range need fixing. */
+function rangeProblems(
+  draft: SettingsDraft,
+  group: RangeGroup,
+  side: RangeSide,
+): Record<RangeBound, boolean> {
+  if (!usesRangeGroup(draft.operations, group)) return { min: false, max: false };
+  const min = parseIntegerAnswer(draft.ranges[group][side].min);
+  const max = parseIntegerAnswer(draft.ranges[group][side].max);
+  if (min === null || max === null) return { min: min === null, max: max === null };
+
+  const onlyDividesByZero =
+    group === "multiplication" &&
+    side === "left" &&
+    draft.operations.includes("division") &&
+    min === 0 &&
+    max === 0;
+  const bad = onlyDividesByZero || validateRange({ min, max }).length > 0;
+  return { min: bad, max: bad };
+}
+
+/** Where an element sits on the page, ignoring any transform still playing. */
+function pageSlot(element: HTMLElement) {
+  let x = element.offsetWidth / 2;
+  let y = element.offsetHeight / 2;
+  for (let node: Element | null = element; node instanceof HTMLElement; node = node.offsetParent) {
+    x += node.offsetLeft;
+    y += node.offsetTop;
+  }
+  return { x, y, w: element.offsetWidth, h: element.offsetHeight };
+}
+
+interface SignsProps {
+  operations: readonly Operation[];
+  onToggle: (operation: Operation) => void;
+}
+
+/** The four operations. The 3D scene draws each sign in its `.space`. */
+function Signs({ operations, onToggle }: SignsProps) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const group = ref.current;
+    if (!group) return;
+    const spaces = [...group.querySelectorAll<HTMLElement>(".space")];
+    const report = () =>
+      scene.signs(OPERATIONS.map((op, index) => ({ op, slot: pageSlot(spaces[index]) })));
+    report();
+
+    // Resizing, fonts loading and the top bar coming back all resize one of these.
+    const observer = new ResizeObserver(report);
+    const app = group.closest("#app");
+    if (app) observer.observe(app);
+    spaces.forEach((space) => observer.observe(space));
+    return () => {
+      observer.disconnect();
+      scene.signs(OPERATIONS.map((op) => ({ op, hover: false })));
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    scene.signs(OPERATIONS.map((op) => ({ op, on: operations.includes(op) })));
+  }, [operations]);
+
+  const setHover = (op: Operation, hover: boolean) => scene.signs([{ op, hover }]);
+
+  return (
+    <div aria-label="Choose your operations" className="signs" ref={ref} role="group">
+      {OPERATIONS.map((operation) => (
+        <button
+          aria-pressed={operations.includes(operation)}
+          className="sign"
+          key={operation}
+          onBlur={() => setHover(operation, false)}
+          onClick={() => onToggle(operation)}
+          onFocus={(event) => {
+            if (event.currentTarget.matches(":focus-visible")) setHover(operation, true);
+          }}
+          onPointerEnter={() => setHover(operation, true)}
+          onPointerLeave={() => setHover(operation, false)}
+          type="button"
+        >
+          <span className="space">
+            <svg aria-hidden="true" viewBox="0 0 100 100">
+              <path className="side" d={FLAT_SIGNS[operation]} transform="translate(7 7)" />
+              <path className="face" d={FLAT_SIGNS[operation]} />
+            </svg>
+          </span>
+          <span className="name">
+            <span aria-hidden="true" className="tick">
+              <TickIcon />
+            </span>
+            <strong>{OPERATION_LABELS[operation]}</strong>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function SetupScreen({
   draft,
   onDraftChange,
   validation,
-  practiceMode,
-  onPracticeModeChange,
   historyNotice,
   onStart,
-  headingRef,
 }: SetupScreenProps) {
-  const idPrefix = useId();
+  const errorsId = useId();
   const hasErrors = validation.errors.length > 0;
   // Invalid drafts can't be compared against presets, so they read as custom.
   const currentCategory = validation.settings
@@ -123,238 +185,110 @@ export default function SetupScreen({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (validation.settings) onStart(validation.settings);
+    if (validation.settings) {
+      onStart(validation.settings);
+      return;
+    }
+    const form = event.currentTarget;
+    const firstBad =
+      form.querySelector<HTMLElement>('[aria-invalid="true"]') ??
+      form.querySelector<HTMLElement>(".sign");
+    firstBad?.focus();
   };
 
   return (
-    <section className="setup-card" aria-labelledby="page-title">
-      <header className="setup-header">
-        <p className="eyebrow">Focused practice</p>
-        <h1 id="page-title" ref={headingRef} tabIndex={-1}>Arithmetic Sprint</h1>
-        <p>
-          Pick a preset or tune your own ranges, then solve as many problems as
-          you can. You’ll review every answer after time runs out.
-        </p>
-      </header>
+    <Screen name="sprint">
+      <h1 className="visually-hidden" tabIndex={-1}>Arithmetic Sprint</h1>
+      <form noValidate onSubmit={handleSubmit}>
+        <Signs
+          onToggle={(operation) => onDraftChange((current) => toggleOperation(current, operation))}
+          operations={draft.operations}
+        />
 
-      <form className="setup-form" onSubmit={handleSubmit}>
-        <div
-          aria-labelledby={`${idPrefix}-presets`}
-          className="setup-presets"
-          role="group"
-        >
-          <p className="section-kicker setup-presets-label" id={`${idPrefix}-presets`}>
-            Quick start
-          </p>
-          <div className="setup-preset-grid">
-            {PRESET_CATEGORIES.map((category) => {
-              const pressed = currentCategory.id === category.id;
-              return (
+        <div className="slab console">
+          <div>
+            <h2>Preset</h2>
+            <div className="presets">
+              {PRESETS.map((category) => (
                 <button
-                  aria-pressed={pressed}
-                  className="setup-preset"
+                  aria-pressed={currentCategory.id === category.id}
+                  className="preset"
                   key={category.id}
                   onClick={() => onDraftChange(() => settingsToDraft(category.preset))}
-                  style={categoryStyle(category.color)}
                   type="button"
                 >
-                  <span className="setup-preset-name">
-                    <span className="setup-category-dot" aria-hidden="true" />
-                    {category.label}
-                  </span>
-                  <span className="setup-preset-description">
-                    {category.description} · {shortDuration(category.preset.duration)}
-                  </span>
+                  <b>{category.label}</b>
+                  <span>{category.description}</span>
                 </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <fieldset className="settings-fieldset">
-          <legend className="visually-hidden">Round settings</legend>
-          <div className="section-heading">
-            <div>
-              <p className="section-kicker">Step 01</p>
-              <h2>Choose your operations</h2>
-            </div>
-            <span className="selection-count">{draft.operations.length} selected</span>
-          </div>
-
-          <div className="setup-family-grid">
-            {FAMILIES.map((family) => {
-              const active = usesRangeGroup(draft.operations, family.group);
-              const titleId = `${idPrefix}-${family.group}-title`;
-              const groupLabel = OPERATION_LABELS[family.operations[0]];
-              return (
-                <div
-                  aria-labelledby={titleId}
-                  className={`setup-family${active ? " is-active" : ""}`}
-                  key={family.group}
-                  role="group"
-                >
-                  <div className="setup-family-head">
-                    <h3 id={titleId}>{family.title}</h3>
-                    <span className="setup-family-symbols" aria-hidden="true">
-                      {OPERATION_SYMBOLS[family.operations[0]]}{" "}
-                      {OPERATION_SYMBOLS[family.operations[1]]}
-                    </span>
-                  </div>
-
-                  <div className="setup-chip-row">
-                    {family.operations.map((operation) => (
-                      <label className="setup-chip" key={operation}>
-                        <input
-                          checked={draft.operations.includes(operation)}
-                          onChange={() =>
-                            onDraftChange((current) => toggleOperation(current, operation))
-                          }
-                          type="checkbox"
-                        />
-                        <span className="setup-chip-symbol" aria-hidden="true">
-                          {OPERATION_SYMBOLS[operation]}
-                        </span>
-                        <strong>{OPERATION_LABELS[operation]}</strong>
-                        <span className="setup-chip-check" aria-hidden="true">✓</span>
-                      </label>
-                    ))}
-                  </div>
-
-                  <p className="setup-family-hint">{family.hint}</p>
-
-                  <div
-                    aria-label={`${groupLabel} number ranges`}
-                    className="setup-ranges"
-                    role="group"
-                  >
-                    {SIDES.map(({ side, label, aria }) => (
-                      <div className="setup-range-row" key={side}>
-                        <span className="setup-range-label">{label}</span>
-                        <span className="setup-range-inputs">
-                          <input
-                            aria-label={`${groupLabel} ${aria} minimum`}
-                            disabled={!active}
-                            inputMode="text"
-                            onChange={(event) => {
-                              const value = event.target.value;
-                              onDraftChange((current) =>
-                                updateRange(current, family.group, side, "min", value),
-                              );
-                            }}
-                            type="text"
-                            value={draft.ranges[family.group][side].min}
-                          />
-                          <span className="setup-range-to">to</span>
-                          <input
-                            aria-label={`${groupLabel} ${aria} maximum`}
-                            disabled={!active}
-                            inputMode="text"
-                            onChange={(event) => {
-                              const value = event.target.value;
-                              onDraftChange((current) =>
-                                updateRange(current, family.group, side, "max", value),
-                              );
-                            }}
-                            type="text"
-                            value={draft.ranges[family.group][side].max}
-                          />
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="section-heading timing-heading">
-            <div>
-              <p className="section-kicker">Step 02</p>
-              <h2>Pick a round length</h2>
+              ))}
             </div>
           </div>
 
-          <div className="duration-options" role="radiogroup" aria-label="Round length">
-            {DURATION_OPTIONS.map((duration) => (
-              <label
-                className={draft.duration === duration ? "duration active" : "duration"}
-                key={duration}
+          <div>
+            <h2 className="visually-hidden">Number ranges</h2>
+            {RANGE_GROUPS.map(({ group, title }) => (
+              <fieldset
+                className="range"
+                disabled={!usesRangeGroup(draft.operations, group)}
+                key={group}
               >
-                <input
-                  checked={draft.duration === duration}
-                  name="duration"
-                  onChange={() => onDraftChange((current) => ({ ...current, duration }))}
-                  type="radio"
-                  value={duration}
-                />
-                <strong>{duration < 60 ? duration : duration / 60}</strong>
-                <span>{duration < 60 ? "sec" : "min"}</span>
-              </label>
+                <legend>{title}</legend>
+                {SIDES.map(({ side, label }) => {
+                  const problems = rangeProblems(draft, group, side);
+                  const input = (bound: RangeBound) => (
+                    <input
+                      aria-describedby={problems[bound] ? errorsId : undefined}
+                      aria-invalid={problems[bound]}
+                      aria-label={`${title}, ${label.toLowerCase()}, ${bound}imum`}
+                      autoComplete="off"
+                      // Phone number pads have no minus sign.
+                      inputMode="text"
+                      onChange={(event) => {
+                        const { value } = event.target;
+                        onDraftChange((current) => updateRange(current, group, side, bound, value));
+                      }}
+                      type="text"
+                      value={draft.ranges[group][side][bound]}
+                    />
+                  );
+                  return (
+                    <div className="range-row" key={side}>
+                      <span className="lab">{label}</span>
+                      <span className="pair">
+                        {input("min")}
+                        <span>to</span>
+                        {input("max")}
+                      </span>
+                    </div>
+                  );
+                })}
+              </fieldset>
             ))}
           </div>
 
-          <label className="setup-switch">
-            <span className="setup-switch-title">Practice mode</span>
-            <span className="setup-switch-description">
-              Show right or wrong after each answer. Scores still count.
-            </span>
-            <input
-              checked={practiceMode}
-              onChange={(event) => onPracticeModeChange(event.target.checked)}
-              type="checkbox"
+          <div className="go">
+            <h2>Round length</h2>
+            <Seg
+              legend="Pick a round length"
+              onChange={(duration) => onDraftChange((current) => ({ ...current, duration }))}
+              options={LENGTHS}
+              value={draft.duration}
             />
-            <span className="setup-switch-track" aria-hidden="true">
-              <span className="setup-switch-thumb" />
-            </span>
-          </label>
-        </fieldset>
-
-        {hasErrors ? (
-          <div className="settings-errors" id="settings-errors" role="alert">
-            {validation.errors.map((error) => (
-              <p key={error}>{error}</p>
-            ))}
+            {historyNotice ? <p className="note" role="status">{historyNotice}</p> : null}
+            <div className="errors" id={errorsId} role="alert">
+              {validation.errors.map((error) => <p key={error}>{error}</p>)}
+            </div>
+            <button
+              aria-describedby={hasErrors ? errorsId : undefined}
+              aria-disabled={hasErrors}
+              className="btn hot big"
+              type="submit"
+            >
+              Start
+            </button>
           </div>
-        ) : null}
-
-        {historyNotice ? (
-          <p className="history-notice" role="status">
-            {historyNotice}
-          </p>
-        ) : null}
-
-        <div className="setup-start-bar">
-          <div className="setup-start-summary">
-            <p className="setup-start-title">
-              <span
-                className="setup-category-badge"
-                key={currentCategory.id}
-                data-category={currentCategory.id}
-                style={categoryStyle(currentCategory.color)}
-              >
-                <span className="setup-category-dot" aria-hidden="true" />
-                {currentCategory.label}
-              </span>
-              <span className="visually-hidden">: </span>
-              <span className="setup-start-detail">
-                {operationSummary(draft.operations)} · {shortDuration(draft.duration)}
-              </span>
-            </p>
-            <p className="setup-start-hint">
-              <kbd>Esc</kbd> submits each answer
-            </p>
-          </div>
-          <button
-            aria-describedby={hasErrors ? "settings-errors" : undefined}
-            className="start-button"
-            disabled={!validation.settings}
-            type="submit"
-          >
-            Start {durationAdjective(draft.duration)} round{" "}
-            <span aria-hidden="true">→</span>
-          </button>
         </div>
       </form>
-    </section>
+    </Screen>
   );
 }

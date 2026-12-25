@@ -1,0 +1,39 @@
+/* =====================================================================
+   DASHBOARD
+   ===================================================================== */
+.kpis { display: grid; grid-template-columns: auto repeat(7, minmax(0, 1fr)); gap: var(--s4) var(--s5); align-items: end; margin-bottom: var(--s6); }
+.kpis dt { color: var(--bone-2); font-size: var(--t-xs); line-height: 1.3; } .kpis dd { font-size: 1.75rem; font-weight: 640; font-stretch: 112%; line-height: 1.15; white-space: nowrap; }
+.kpis .lead dd { font-size: clamp(4.5rem, 9vw, 8rem); font-stretch: var(--wide); letter-spacing: -.05em; line-height: .85; } .kpis .lead { padding-right: var(--s5); }
+.kpis > div { display: flex; flex-direction: column; }
+.dash { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--s5); align-items: stretch; }
+.c12 { grid-column: span 12; } .c8 { grid-column: span 8; } .c7 { grid-column: span 7; } .c6 { grid-column: span 6; } .c5 { grid-column: span 5; } .c4 { grid-column: span 4; }
+.dash h3 { font-size: var(--t-sm); font-weight: 600; margin: var(--s5) 0 var(--s2); }
+.skills { table-layout: fixed; } .skills th:first-child { width: 5.5rem; } .skills td { vertical-align: top; padding-block: .8rem; }
+.skills thead .sg { display: inline-block; font-size: 1.5rem; line-height: 1; font-weight: 700; color: var(--bone); margin-right: .3em; vertical-align: -.1em; }
+.skills tbody th { color: var(--bone); font-size: var(--t-sm); vertical-align: top; padding-top: 1.1rem; } .skills tbody tr:last-child th { border-bottom: 0; }
+.skills b { font-size: var(--t-lg); font-weight: 640; font-stretch: 112%; } .skills small { color: var(--bone-2); font-size: var(--t-xs); white-space: nowrap; }
+.cellnum { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--s2); }
+.meter { display: block; height: 9px; background: var(--trough); margin-top: .45rem; } .meter i { display: block; height: 100%; background: linear-gradient(#f2f8fe 0 2px, var(--c-right) 2px 7px, #6e7985 7px); }
+.meter.low i { background: linear-gradient(#a6cbff 0 2px, var(--c-wrong) 2px 7px, var(--hot-under) 7px); }
+.focus li { display: grid; grid-template-columns: 1fr auto; gap: 0 var(--s3); align-items: baseline; padding: var(--s3) 0; border-bottom: 1px solid var(--glass-line); } .focus li:last-child { border: 0; }
+.focus b { font-weight: 600; font-size: var(--t-md); } .focus strong { font-size: 1.75rem; font-weight: 640; font-stretch: 115%; line-height: 1.1; } .focus small { color: var(--bone-2); font-size: var(--t-xs); }
+
+/* Stays in view, since the round may be far down a long table. */
+.open-failed { position: sticky; top: var(--s3); z-index: 5; width: fit-content; margin-bottom: var(--s4); padding: var(--s3) var(--s4); border: 1px solid var(--glass-line); border-radius: var(--r-ctl); background: var(--smoke-strong); font-weight: 600; }
+.dash-status:not(:empty) { margin-bottom: var(--s4); font-weight: 600; }
+
+/* ---------- Smaller windows ---------- */
+@media (max-width: 73.75em) {
+  .kpis { grid-template-columns: auto repeat(4, minmax(0, 1fr)); }
+  .kpis .lead { grid-row: span 2; }
+  .c8, .c7, .c6, .c5, .c4 { grid-column: span 12; }
+}
+@media (max-width: 47.5em) {
+  .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kpis .lead { grid-column: 1 / -1; grid-row: auto; }
+  .kpis dt { color: var(--bone); }   /* the labels sit over the 3D tiles here */
+  .kpis dd { font-size: 1.375rem; }
+  .skills, .skills tbody { display: block; } .skills thead { display: none; }
+  .skills tr { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--s4); padding: var(--s3) 0; } .skills tbody th { grid-column: 1 / -1; border: 0; padding: 0; } .skills td { border: 0; padding: var(--s2) 0; }
+  .skills td::before { content: attr(data-op); display: block; font-size: var(--t-xs); color: var(--bone-2); }
+}

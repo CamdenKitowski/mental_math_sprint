@@ -1,10 +1,15 @@
 "use client";
 
-import { useSyncExternalStore, type CSSProperties } from "react";
-import { getCategory } from "./categories";
+import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import { formatCountdown } from "./format";
-import type { DurationSeconds, Operation } from "./game-domain";
+import type { Operation, Problem } from "./game-domain";
+import { flyPast, fromDepth, shatter } from "./motion";
+import { scene } from "./scene/scene";
+import Screen from "./screen";
 import type { GameScreenProps } from "./screen-types";
+import { CrossIcon, TickIcon } from "./ui";
+
+const URGENT_SECONDS = 10;
 
 const OPERATION_SPEECH: Record<Operation, string> = {
   addition: "plus",
@@ -13,60 +18,18 @@ const OPERATION_SPEECH: Record<Operation, string> = {
   division: "divided by",
 };
 
-const URGENT_SECONDS = 10;
-const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
-
-function subscribeReducedMotion(onChange: () => void): () => void {
-  const query = window.matchMedia(REDUCED_MOTION_QUERY);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
+/** The problem as shown, with real minus signs on negative numbers. */
+function problemText(problem: Problem): string {
+  return problem.prompt.replaceAll("-", "−");
 }
 
-function usePrefersReducedMotion(): boolean {
-  return useSyncExternalStore(
-    subscribeReducedMotion,
-    () => window.matchMedia(REDUCED_MOTION_QUERY).matches,
-    () => false,
-  );
-}
-
-function badgeDuration(duration: DurationSeconds): string {
-  return duration < 60 ? `${duration} sec` : `${duration / 60} min`;
-}
-
-interface TimerBarProps {
-  roundId: number;
-  duration: number;
-  timeRemaining: number;
-  urgent: boolean;
-}
-
-function TimerBar({ roundId, duration, timeRemaining, urgent }: TimerBarProps) {
-  const reducedMotion = usePrefersReducedMotion();
-
-  let fillClass = "gs-timer-fill";
-  let fillStyle: CSSProperties;
-  if (reducedMotion) {
-    // The global reduced-motion rule collapses animations to ~0ms, so step the
-    // bar with the clock instead of animating it.
-    const ratio = duration > 0 ? Math.max(0, Math.min(1, timeRemaining / duration)) : 0;
-    fillStyle = { transform: `scaleX(${ratio})` };
-  } else {
-    fillClass += " is-draining";
-    fillStyle = { animationDuration: `${duration}s` };
-  }
-
-  return (
-    <div className={urgent ? "gs-timer is-urgent" : "gs-timer"} aria-hidden="true">
-      <div key={roundId} className={fillClass} style={fillStyle} />
-    </div>
-  );
+/** Width of the text in characters; `.prob` sizes itself to fit it. */
+function widthInChars(text: string): number {
+  return Math.max(5, text.replaceAll(" ", "").length + 0.9);
 }
 
 export default function GameScreen({
-  roundId,
   duration,
-  categoryId,
   timeRemaining,
   answeredCount,
   problem,
@@ -76,148 +39,127 @@ export default function GameScreen({
   answerInputMode,
   inputRef,
   onAnswerKeyDown,
+  onSubmit,
   onEndRound,
-  practiceMode,
   feedback,
 }: GameScreenProps) {
+  const problemRef = useRef<HTMLDivElement>(null);
+  const shownTextRef = useRef("");
   const urgent = timeRemaining <= URGENT_SECONDS;
-  const category = getCategory(categoryId);
-  const cardStyle = { "--cat": category.color } as CSSProperties;
+  const text = problemText(problem);
+  const outcome = feedback && (feedback.correct ? "Right" : "Wrong");
+
+  // `feedback` is a dependency because a missed-problems round can deal the
+  // same problem twice in a row.
+  useLayoutEffect(() => {
+    const element = problemRef.current;
+    if (!element) return;
+    const outgoing = shownTextRef.current;
+    shownTextRef.current = text;
+
+    if (feedback) {
+      // The page already shows the next problem, so the copy gets the old one back.
+      const prepare = (copy: HTMLElement) => {
+        copy.textContent = outgoing;
+        copy.style.setProperty("--n", String(widthInChars(outgoing)));
+      };
+      if (feedback.correct) flyPast(element, { prepare });
+      else shatter(element, { prepare });
+      scene.step(feedback.correct);
+    }
+    fromDepth(element);
+  }, [feedback, text]);
 
   return (
-    <main className="app-shell">
-      <section
-        className="setup-card game-card gs-card"
-        aria-labelledby="game-title"
-        style={cardStyle}
-      >
-        <h1 id="game-title" className="visually-hidden">
-          Arithmetic Sprint
-        </h1>
-
-        <TimerBar
-          roundId={roundId}
-          duration={duration}
-          timeRemaining={timeRemaining}
-          urgent={urgent}
+    <Screen labelledBy="round-title" live name="play" title="Round" urgent={urgent}>
+      <h1 className="visually-hidden" id="round-title" tabIndex={-1}>
+        Round
+      </h1>
+      <div aria-hidden="true" className="time">
+        {/* The animation overrides the transform; without motion, the transform steps. */}
+        <i
+          className="drain"
+          style={{
+            animationDuration: `${duration}s`,
+            transform: `scaleX(${timeRemaining / duration})`,
+          }}
         />
+      </div>
 
-        <div className="gs-toolbar">
+      <div className="hud">
+        <div aria-label={`${timeRemaining} seconds remaining`} className="clock" role="timer">
+          <span>{formatCountdown(timeRemaining)}</span>
+          <small>Last 10 seconds</small>
+        </div>
+        <div className="count">
+          <b>{answeredCount}</b> answered
+        </div>
+        <button className="btn end" onClick={onEndRound} type="button">
+          End round
+        </button>
+      </div>
+
+      <div className="arena">
+        <div
+          aria-hidden="true"
+          className={`verdict${feedback ? (feedback.correct ? " yes" : " no") : ""}`}
+        >
+          {feedback ? feedback.correct ? <TickIcon /> : <CrossIcon /> : null}
+          {outcome}
+        </div>
+        <div aria-hidden="true" className="flight">
+          <div
+            className="prob"
+            ref={problemRef}
+            style={{ "--n": widthInChars(text) } as CSSProperties}
+          >
+            {text}
+          </div>
+        </div>
+        <p aria-atomic="true" aria-live="polite" className="visually-hidden">
+          {outcome ? `${outcome}. ` : ""}
+          Problem {answeredCount + 1}: {problem.left} {OPERATION_SPEECH[problem.operation]}{" "}
+          {problem.right}.
+        </p>
+
+        <form autoComplete="off" className="answer" onSubmit={(event) => event.preventDefault()}>
+          <label htmlFor="answer">Your answer</label>
+          <input
+            aria-describedby="answer-hint answer-help"
+            aria-invalid={answerError ? "true" : undefined}
+            autoComplete="off"
+            autoCorrect="off"
+            id="answer"
+            inputMode={answerInputMode}
+            // Room for the longest whole number the game accepts, with its sign.
+            maxLength={17}
+            onChange={(event) => onAnswerChange(event.target.value)}
+            onKeyDown={onAnswerKeyDown}
+            ref={inputRef}
+            spellCheck={false}
+            type="text"
+            value={answer}
+          />
           <button
-            aria-label="End current round and return to settings"
-            className="gs-end-button"
-            onClick={onEndRound}
+            className="btn"
+            onClick={() => {
+              onSubmit();
+              inputRef.current?.focus({ preventScroll: true });
+            }}
+            // Pressing the button must not take focus, or phones close the keyboard.
+            onMouseDown={(event) => event.preventDefault()}
             type="button"
           >
-            <span aria-hidden="true" className="gs-end-icon">
-              ×
-            </span>
-            End round
+            Submit <kbd>Esc</kbd>
           </button>
-
-          <p className="gs-category">
-            <span aria-hidden="true" className="gs-category-dot" />
-            <span className="visually-hidden">Category: </span>
-            {category.label}
-            <span aria-hidden="true" className="gs-category-sep">
-              ·
-            </span>
-            <span className="visually-hidden">, </span>
-            {badgeDuration(duration)}
+          <span className="visually-hidden" id="answer-help">
+            Press Esc to submit and continue.
+          </span>
+          <p className={`hint${answerError ? " bad" : ""}`} id="answer-hint" role="alert">
+            {answerError}
           </p>
-
-          <dl className="gs-stats">
-            <div className="gs-stat">
-              <dt>Answered</dt>
-              <dd
-                key={answeredCount}
-                className={answeredCount > 0 ? "gs-stat-value is-pulsing" : "gs-stat-value"}
-              >
-                {answeredCount}
-              </dd>
-            </div>
-            <div className={urgent ? "gs-stat is-urgent" : "gs-stat"}>
-              <dt>Time left</dt>
-              <dd className="gs-stat-value" aria-label={`${timeRemaining} seconds remaining`}>
-                {formatCountdown(timeRemaining)}
-              </dd>
-            </div>
-          </dl>
-        </div>
-
-        <div className="gs-stage">
-          <p className="gs-problem-number">Problem {answeredCount + 1}</p>
-          <div className="gs-equation-wrap">
-            <span aria-hidden="true" className="gs-glow" />
-            <span key={`flash-${problem.id}`} aria-hidden="true" className="gs-glow-flash" />
-            <p className="gs-equation" key={problem.id} aria-hidden="true">
-              {problem.prompt} =
-            </p>
-          </div>
-          <p className="visually-hidden" aria-live="polite" aria-atomic="true">
-            Problem {answeredCount + 1}: {problem.left} {OPERATION_SPEECH[problem.operation]}{" "}
-            {problem.right}.
-          </p>
-
-          <form className="gs-answer-form" onSubmit={(event) => event.preventDefault()}>
-            <label htmlFor="answer-input">Your answer</label>
-            <div className="gs-input-wrap">
-              <input
-                ref={inputRef}
-                id="answer-input"
-                aria-describedby={answerError ? "answer-error answer-help" : "answer-help"}
-                aria-invalid={answerError ? "true" : undefined}
-                autoComplete="off"
-                inputMode={answerInputMode}
-                onChange={(event) => onAnswerChange(event.target.value)}
-                onKeyDown={onAnswerKeyDown}
-                spellCheck={false}
-                type="text"
-                value={answer}
-              />
-              {practiceMode && feedback ? (
-                <span
-                  key={feedback.id}
-                  aria-hidden="true"
-                  className={
-                    feedback.correct ? "gs-input-flash is-correct" : "gs-input-flash is-wrong"
-                  }
-                />
-              ) : null}
-            </div>
-
-            {practiceMode ? (
-              <p className="gs-feedback-slot" role="status">
-                {feedback ? (
-                  <span
-                    key={feedback.id}
-                    className={feedback.correct ? "gs-feedback is-correct" : "gs-feedback is-wrong"}
-                  >
-                    {feedback.correct ? (
-                      <>
-                        <span aria-hidden="true">✓ </span>Correct
-                      </>
-                    ) : (
-                      <>
-                        <span aria-hidden="true">× </span>It was {feedback.answer}
-                      </>
-                    )}
-                  </span>
-                ) : null}
-              </p>
-            ) : null}
-
-            <p id="answer-help" className="gs-answer-help">
-              Press <kbd>Esc</kbd> to submit and continue.
-            </p>
-            {answerError ? (
-              <p id="answer-error" className="gs-answer-error" role="alert">
-                {answerError}
-              </p>
-            ) : null}
-          </form>
-        </div>
-      </section>
-    </main>
+        </form>
+      </div>
+    </Screen>
   );
 }

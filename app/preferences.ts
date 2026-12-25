@@ -8,7 +8,6 @@ import {
 } from "./game-domain";
 
 const SETTINGS_KEY = "arithmetic-sprint:last-settings";
-const PRACTICE_MODE_KEY = "arithmetic-sprint:practice-mode";
 
 function readStorage(key: string): string | null {
   try {
@@ -75,12 +74,4 @@ export function loadLastSettings(): GameSettings | null {
 
 export function saveLastSettings(settings: GameSettings): void {
   writeStorage(SETTINGS_KEY, JSON.stringify(settings));
-}
-
-export function loadPracticeMode(): boolean {
-  return readStorage(PRACTICE_MODE_KEY) === "on";
-}
-
-export function savePracticeMode(enabled: boolean): void {
-  writeStorage(PRACTICE_MODE_KEY, enabled ? "on" : "off");
 }

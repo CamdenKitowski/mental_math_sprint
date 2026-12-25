@@ -1,0 +1,11 @@
+/* ---------- Dashboard, 80 in 8 view ---------- */
+.dash .subhead { margin: var(--s5) 0 var(--s2); } .dash .subhead h3 { margin: 0; }
+.dash h2 + p + .chart { margin-top: var(--s2); }
+.score-table.history td:first-child { min-width: 0; }
+.recent-misses td, .history td { white-space: nowrap; }
+/* Beside the fully opened history, stay as tall as the content. */
+.dash:has(.show-all[aria-expanded="true"]) > .recent-misses { align-self: start; }
+.clear-attempts { margin-top: var(--s4); } .clear-attempts .acts { margin-top: var(--s3); }
+.clear-attempts .bad { margin-top: var(--s3); }
+
+@media (pointer: coarse) { .clear-attempts .link { min-height: 44px; } }

@@ -1,0 +1,17 @@
+/* ---------- Extruded bars: the front face top sits on the value ---------- */
+.chart { position: relative; width: 100%; } .chart svg { display: block; width: 100%; overflow: visible; }
+.chart text { fill: var(--bone-2); font: 500 12px var(--font); font-variant-numeric: tabular-nums; } .chart .val { fill: var(--bone); font-weight: 650; }
+.chart .grid { stroke: var(--glass-line); } .chart .axis { stroke: var(--bone-3); }
+.chart .avg { stroke: var(--bone); stroke-dasharray: 5 4; stroke-width: 1.5; }
+/* Printed values stay readable where the average line runs behind them. */
+.chart .val { paint-order: stroke; stroke: var(--room); stroke-width: 3px; stroke-opacity: .7; stroke-linejoin: round; }
+/* A dark edge keeps the pale line visible across pale bars. */
+.chart .avg-edge { stroke: var(--room); stroke-width: 3.5; stroke-opacity: .6; }
+.chart .avg, .chart .avg-edge, .chart .bar-text { pointer-events: none; }
+.chart .hatch { fill: rgba(0, 29, 71, .5); }
+.chart .hit { fill: transparent; } .chart g:hover > .hit, .chart g.on > .hit { fill: rgba(221, 233, 246, .08); }
+.f-right { --f: var(--c-right); } .f-wrong { --f: var(--c-wrong); } .f-skip { --f: var(--c-skip); } .f-none { --f: var(--c-none); }
+.bf { fill: var(--f); } .bs { fill: color-mix(in srgb, var(--f) 45%, black); } .bt { fill: color-mix(in srgb, var(--f) 72%, white); }
+.legend { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); font-size: var(--t-xs); color: var(--bone-2); }
+.legend span { display: inline-flex; align-items: center; gap: .45em; } .legend i { width: 11px; height: 11px; background: var(--f); box-shadow: 2px -2px 0 color-mix(in srgb, var(--f) 50%, black); }
+.legend i.f-wrong { background: repeating-linear-gradient(45deg, var(--f) 0 2px, #11539f 2px 4px); }

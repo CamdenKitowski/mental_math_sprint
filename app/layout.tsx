@@ -7,10 +7,9 @@ const SITE_DESCRIPTION =
 const FALLBACK_ORIGIN = "http://localhost:3000";
 
 // Fonts load from Google Fonts with a plain stylesheet link: vinext's
-// next/font/google shim emits no CSS, so the --font-* variables used in
-// globals.css are defined there and point at these families by name.
+// next/font/google shim emits no CSS. --font in styles/base.css names the family.
 const GOOGLE_FONTS_HREF =
-  "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap";
+  "https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,300..800&display=swap";
 
 function configuredOrigin(): URL {
   try {
@@ -86,7 +85,7 @@ export default function RootLayout({
         />
         <link rel="stylesheet" href={GOOGLE_FONTS_HREF} />
       </head>
-      <body className="antialiased">{children}</body>
+      <body>{children}</body>
     </html>
   );
 }

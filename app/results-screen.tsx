@@ -1,431 +1,277 @@
 "use client";
 
+import { useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { getRunCategory } from "./categories";
+import { sprintRoundFromRun } from "./dashboard/stats";
+import type { SprintRound } from "./dashboard/types";
 import {
-  useEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-  type CSSProperties,
-} from "react";
-import { getRunCategory, runsInBracket, type RoundCategory } from "./categories";
-import type { AnswerLog, AnswerStatus, GameRun } from "./game-domain";
-import { getLeaderboardForDuration } from "./game-domain";
-import {
-  durationAdjective,
-  durationLabel,
   formatPercent,
   formatResponseTime,
-  formatRunDate,
+  formatShortDate,
+  formatShortTime,
+  shortDuration,
 } from "./format";
+import {
+  OPERATIONS,
+  OPERATION_LABELS,
+  compareLeaderboardRuns,
+  type AnswerLog,
+  type AnswerStatus,
+  type GameRun,
+} from "./game-domain";
+import { assemble } from "./motion";
+import Screen from "./screen";
 import type { ResultsScreenProps } from "./screen-types";
-
-type PersonalBest =
-  | { kind: "first" }
-  | { kind: "new-best"; previousBest: number; margin: number }
-  | { kind: "tied"; previousBest: number }
-  | { kind: "below"; previousBest: number; margin: number };
+import { useSprintStore } from "./sprint-store";
+import { CrossIcon, DashIcon, Seg, TickIcon } from "./ui";
 
 type LogFilter = "all" | "mistakes";
+type Column = readonly [label: string, className?: string];
 
-const STATUS_LABELS: Readonly<Record<AnswerStatus, string>> = {
-  correct: "Correct",
-  incorrect: "Incorrect",
-  unanswered: "Unanswered",
+/** A 10-minute round can have hundreds of rows; the rest wait for "Show all". */
+const ROW_LIMIT = 60;
+const SLOWEST_COUNT = 5;
+
+const LOG_FILTERS = [
+  ["all", "All"],
+  ["mistakes", "Mistakes"],
+] as const;
+
+const STATUS_MARKS: Readonly<Record<AnswerStatus, ReactElement>> = {
+  correct: (
+    <span className="state">
+      <TickIcon />
+      Right
+    </span>
+  ),
+  incorrect: (
+    <span className="state bad">
+      <CrossIcon />
+      Wrong
+    </span>
+  ),
+  unanswered: (
+    <span className="state">
+      <DashIcon />
+      Not answered
+    </span>
+  ),
 };
 
-const STATUS_SYMBOLS: Readonly<Record<AnswerStatus, string>> = {
-  correct: "✓",
-  incorrect: "×",
-  unanswered: "—",
-};
-
-/** Minimum correct answers before "slowest answers" are worth calling out. */
-const SLOW_HIGHLIGHT_MIN_CORRECT = 5;
-const SLOW_HIGHLIGHT_COUNT = 3;
-
-const SCORE_COUNT_UP_MS = 700;
-const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
-
-function subscribeReducedMotion(onChange: () => void): () => void {
-  const query = window.matchMedia(REDUCED_MOTION_QUERY);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
+function withMinus(value: string | number): string {
+  return String(value).replaceAll("-", "−");
 }
 
-function getReducedMotion(): boolean {
-  return window.matchMedia(REDUCED_MOTION_QUERY).matches;
+function givenAnswer(log: AnswerLog): string {
+  return withMinus(log.rawAnswer?.trim() || (log.userAnswer ?? "—"));
 }
 
-/** On the server (and during hydration) show the final score without motion. */
-function getServerReducedMotion(): boolean {
-  return true;
+/** Best score in the bracket before this round was played. */
+function getPreviousBest(run: GameRun, bracket: readonly SprintRound[]): number | null {
+  const endedAt = Date.parse(run.endedAt);
+  const earlier = bracket
+    .filter((other) => other.id !== run.id && Date.parse(other.endedAt) < endedAt)
+    .map((other) => other.correct);
+  return earlier.length > 0 ? Math.max(...earlier) : null;
 }
 
-/**
- * Counts from 0 up to `target` with an ease-out curve whenever `runId`
- * changes. Returns `target` immediately when the user prefers reduced motion.
- */
-function useCountUp(target: number, runId: string): number {
-  const reducedMotion = useSyncExternalStore(
-    subscribeReducedMotion,
-    getReducedMotion,
-    getServerReducedMotion,
-  );
-  const [frame, setFrame] = useState<{ runId: string; value: number } | null>(null);
-  const animate = !reducedMotion && target > 0;
-
-  useEffect(() => {
-    if (!animate) return;
-    let handle = 0;
-    let start: number | null = null;
-    const tick = (now: number) => {
-      start ??= now;
-      const progress = Math.min(1, (now - start) / SCORE_COUNT_UP_MS);
-      const eased = 1 - (1 - progress) ** 3;
-      setFrame({ runId, value: Math.round(target * eased) });
-      if (progress < 1) handle = requestAnimationFrame(tick);
-    };
-    handle = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(handle);
-  }, [animate, runId, target]);
-
-  if (!animate) return target;
-  return frame?.runId === runId ? frame.value : 0;
+function compareWithBest(score: number, best: number | null, isLatestRun: boolean): string {
+  if (best === null) return "First round in this category and length.";
+  const target = `your ${isLatestRun ? "previous" : "earlier"} best of ${best}`;
+  if (score > best) return `${score - best} more than ${target}.`;
+  if (score === best) return `Level with ${target}.`;
+  return `${best - score} short of ${target}.`;
 }
 
-function endedAtMs(run: GameRun): number {
-  const parsed = Date.parse(run.endedAt);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function getPersonalBest(run: GameRun, runs: readonly GameRun[]): PersonalBest {
-  const endedAt = endedAtMs(run);
-  let previousBest: number | null = null;
-  for (const other of runs) {
-    if (other.id === run.id || other.duration !== run.duration) continue;
-    if (endedAtMs(other) >= endedAt) continue;
-    if (previousBest === null || other.correctCount > previousBest) {
-      previousBest = other.correctCount;
-    }
-  }
-
-  if (previousBest === null) return { kind: "first" };
-  if (run.correctCount > previousBest) {
-    return { kind: "new-best", previousBest, margin: run.correctCount - previousBest };
-  }
-  if (run.correctCount === previousBest) return { kind: "tied", previousBest };
-  return { kind: "below", previousBest, margin: previousBest - run.correctCount };
-}
-
-function getRank(run: GameRun, runs: readonly GameRun[]): { rank: number; total: number } {
-  const includesRun = runs.some((other) => other.id === run.id);
-  const pool = includesRun ? runs : [run, ...runs];
-  const leaderboard = getLeaderboardForDuration(pool, run.duration);
-  const index = leaderboard.findIndex((other) => other.id === run.id);
-  return { rank: index + 1, total: leaderboard.length };
+/** Every round this one is ranked against, itself included, best first like the Scores page. */
+function useBracket(run: GameRun, runs: readonly GameRun[]): SprintRound[] {
+  const { rounds, roundsStatus } = useSprintStore();
+  return useMemo(() => {
+    const own = sprintRoundFromRun(run);
+    // `runs` is a capped selection: good enough only while the full list isn't there.
+    const saved = roundsStatus === "ok" ? rounds : runs.map(sprintRoundFromRun);
+    const others = saved.filter(
+      ({ id, categoryId, duration }) =>
+        id !== own.id && categoryId === own.categoryId && duration === own.duration,
+    );
+    return [own, ...others].sort(compareLeaderboardRuns);
+  }, [rounds, roundsStatus, run, runs]);
 }
 
 function getSlowestCorrect(logs: readonly AnswerLog[]): AnswerLog[] {
-  const correct = logs.filter((log) => log.status === "correct");
-  if (correct.length < SLOW_HIGHLIGHT_MIN_CORRECT) return [];
-  return correct
-    .filter((log) => log.responseTimeMs !== null)
+  return logs
+    .filter((log) => log.status === "correct" && log.responseTimeMs !== null)
     .sort((a, b) => (b.responseTimeMs ?? 0) - (a.responseTimeMs ?? 0))
-    .slice(0, SLOW_HIGHLIGHT_COUNT);
+    .slice(0, SLOWEST_COUNT);
 }
 
-function TrophyIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      className="results-best-icon"
-      fill="none"
-      focusable="false"
-      height="18"
-      viewBox="0 0 24 24"
-      width="18"
-    >
-      <path
-        d="M8 4h8v5a4 4 0 0 1-8 0V4Z"
-        stroke="currentColor"
-        strokeLinejoin="round"
-        strokeWidth="1.8"
-      />
-      <path
-        d="M8 6H5.5a.5.5 0 0 0-.5.5V8a3 3 0 0 0 3 3M16 6h2.5a.5.5 0 0 1 .5.5V8a3 3 0 0 1-3 3"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeWidth="1.8"
-      />
-      <path
-        d="M12 13v4M8.5 20h7M10 17h4"
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeWidth="1.8"
-      />
-    </svg>
-  );
+function getOperationStats(logs: readonly AnswerLog[]) {
+  return OPERATIONS.flatMap((operation) => {
+    const answered = logs.filter(
+      (log) => log.problem.operation === operation && log.status !== "unanswered",
+    );
+    if (answered.length === 0) return [];
+    const times = answered.flatMap((log) => log.responseTimeMs ?? []);
+    const correct = answered.filter((log) => log.status === "correct").length;
+    return {
+      operation,
+      answered: answered.length,
+      correct,
+      accuracy: (correct / answered.length) * 100,
+      averageMs:
+        times.length > 0 ? times.reduce((sum, time) => sum + time, 0) / times.length : null,
+    };
+  });
 }
 
-function TargetIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      className="results-best-icon"
-      fill="none"
-      focusable="false"
-      height="18"
-      viewBox="0 0 24 24"
-      width="18"
-    >
-      <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="1.8" />
-      <circle cx="12" cy="12" r="3.5" stroke="currentColor" strokeWidth="1.8" />
-    </svg>
-  );
+interface ResultTableProps {
+  /** Id of the heading that names the table. */
+  titleId: string;
+  columns: readonly Column[];
+  rows: readonly ReactElement[];
 }
 
-function PersonalBestCallout({
-  run,
-  bracketRuns,
-  category,
-}: {
-  run: GameRun;
-  /** Only runs of the same category and round length. */
-  bracketRuns: readonly GameRun[];
-  category: RoundCategory;
-}) {
-  const best = getPersonalBest(run, bracketRuns);
-  const length = durationAdjective(run.duration);
-  const bracket = `${length} ${category.label}`;
-
-  let message: string;
-  switch (best.kind) {
-    case "first":
-      message = `First ${category.label} · ${length} round — this is your benchmark.`;
-      break;
-    case "new-best":
-      message = `New ${bracket} best! +${best.margin} over your previous ${best.previousBest}.`;
-      break;
-    case "tied":
-      message = `Tied your ${bracket} best of ${best.previousBest}.`;
-      break;
-    case "below":
-      message = `${best.margin} short of your ${bracket} best of ${best.previousBest}.`;
-      break;
-  }
-
+function ResultTable({ titleId, columns, rows }: ResultTableProps) {
+  const [showAll, setShowAll] = useState(false);
   return (
-    <p className={`results-best results-best-${best.kind}`}>
-      {best.kind === "new-best" ? (
-        <span aria-hidden="true" className="results-best-sparkles">
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
-          <span />
-        </span>
-      ) : null}
-      {best.kind === "new-best" ? <TrophyIcon /> : <TargetIcon />}
-      <span className="results-best-text">{message}</span>
-    </p>
-  );
-}
-
-function CategoryBadge({ category }: { category: RoundCategory }) {
-  return (
-    <span className="results-category">
-      <span aria-hidden="true" className="results-category-dot" />
-      {category.label}
-    </span>
-  );
-}
-
-function PracticePanel({
-  mistakes,
-  slowest,
-}: {
-  mistakes: readonly AnswerLog[];
-  slowest: readonly AnswerLog[];
-}) {
-  if (mistakes.length === 0 && slowest.length === 0) return null;
-
-  return (
-    <section className="results-practice" aria-labelledby="practice-title">
-      <div className="results-practice-heading">
-        <p className="section-kicker">Next round</p>
-        <h2 id="practice-title">Practice these</h2>
+    <>
+      <div className="scroll">
+        <table aria-labelledby={titleId}>
+          <thead>
+            <tr>
+              {columns.map(([label, className]) => (
+                <th className={className} key={label} scope="col">
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>{showAll ? rows : rows.slice(0, ROW_LIMIT)}</tbody>
+        </table>
       </div>
+      {rows.length > ROW_LIMIT ? (
+        <button
+          aria-expanded={showAll}
+          className="btn show-all"
+          onClick={() => setShowAll(!showAll)}
+          type="button"
+        >
+          {showAll ? `Show first ${ROW_LIMIT}` : `Show all ${rows.length}`}
+        </button>
+      ) : null}
+    </>
+  );
+}
 
+function MissedSlab({ run, mistakes }: { run: GameRun; mistakes: readonly AnswerLog[] }) {
+  return (
+    <section aria-labelledby="missed-title" className="slab">
+      <h2 id="missed-title">Missed</h2>
       {mistakes.length > 0 ? (
-        <div className="results-practice-group">
-          <h3>
-            Missed <span className="results-practice-count">{mistakes.length}</span>
-          </h3>
-          <ul className="results-chip-list">
-            {mistakes.map((log) => (
-              <li key={log.id} className="results-chip results-chip-miss">
-                <span className="results-chip-problem">
-                  {log.problem.prompt} = <strong>{log.problem.answer}</strong>
-                </span>
-                <span className="results-chip-detail">
-                  you said{" "}
-                  <s>{log.rawAnswer?.trim() || String(log.userAnswer ?? "—")}</s>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      {slowest.length > 0 ? (
-        <div className="results-practice-group">
-          <h3>
-            Slowest correct <span className="results-practice-count">{slowest.length}</span>
-          </h3>
-          <ul className="results-chip-list">
-            {slowest.map((log) => (
-              <li key={log.id} className="results-chip results-chip-slow">
-                <span className="results-chip-problem">
-                  {log.problem.prompt} = <strong>{log.problem.answer}</strong>
-                </span>
-                <span className="results-chip-detail">
-                  {formatResponseTime(log.responseTimeMs)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+        <ResultTable
+          columns={[["Problem"], ["You put", "n"], ["Answer", "n"]]}
+          titleId="missed-title"
+          rows={mistakes.map((log) => (
+            <tr key={log.id}>
+              <td className="strong sum">{withMinus(log.problem.prompt)}</td>
+              <td className="n bad">{givenAnswer(log)}</td>
+              <td className="n">{withMinus(log.problem.answer)}</td>
+            </tr>
+          ))}
+        />
+      ) : (
+        <p className="empty">
+          {run.attemptedCount > 0 ? "No misses this round." : "Nothing answered this round."}
+        </p>
+      )}
     </section>
   );
 }
 
-function YourAnswerCell({ log }: { log: AnswerLog }) {
-  if (log.status === "correct") {
-    return <td data-label="Your answer">{log.userAnswer ?? log.rawAnswer ?? "—"}</td>;
-  }
-  if (log.status === "incorrect") {
-    const typed = log.rawAnswer?.trim() || String(log.userAnswer ?? "—");
-    return (
-      <td data-label="Your answer">
-        <span className="results-answer-pair">
-          <s className="results-answer-wrong">
-            <span className="visually-hidden">you answered </span>
-            {typed}
-          </s>
-          <span className="results-answer-right">
-            <span className="visually-hidden">, correct answer </span>
-            {log.problem.answer}
-          </span>
-        </span>
-      </td>
-    );
-  }
+function SlowestSlab({ logs }: { logs: readonly AnswerLog[] }) {
+  const slowest = getSlowestCorrect(logs);
   return (
-    <td data-label="Your answer">
-      <span className="results-answer-pair">
-        <span aria-hidden="true">—</span>
-        <span className="visually-hidden">No answer; correct answer </span>
-        <span className="results-answer-muted">({log.problem.answer})</span>
-      </span>
-    </td>
+    <section aria-labelledby="slowest-title" className="slab">
+      <h2 id="slowest-title">Slowest correct answers</h2>
+      {slowest.length > 0 ? (
+        <ResultTable
+          columns={[["Problem"], ["Answer", "n"], ["Time", "n"]]}
+          titleId="slowest-title"
+          rows={slowest.map((log) => (
+            <tr key={log.id}>
+              <td className="strong sum">{withMinus(log.problem.prompt)}</td>
+              <td className="n">{withMinus(log.problem.answer)}</td>
+              <td className="n">{formatResponseTime(log.responseTimeMs)}</td>
+            </tr>
+          ))}
+        />
+      ) : (
+        <p className="empty">No correct answers to time.</p>
+      )}
+    </section>
   );
 }
 
-function ProblemLog({
-  run,
-  mistakeCount,
-  slowIds,
-}: {
-  run: GameRun;
-  mistakeCount: number;
-  slowIds: ReadonlySet<string>;
-}) {
-  const [filter, setFilter] = useState<LogFilter>("all");
-  const activeFilter: LogFilter = mistakeCount === 0 ? "all" : filter;
+function OperationsSlab({ logs }: { logs: readonly AnswerLog[] }) {
+  const stats = getOperationStats(logs);
+  // With one operation this would only repeat the facts strip.
+  if (stats.length < 2) return null;
+  return (
+    <section aria-labelledby="operations-title" className="slab">
+      <h2 id="operations-title">By operation</h2>
+      <ResultTable
+        columns={[["Operation"], ["Correct", "n"], ["Accuracy", "n"], ["Avg time", "n"]]}
+        titleId="operations-title"
+        rows={stats.map(({ operation, answered, correct, accuracy, averageMs }) => (
+          <tr key={operation}>
+            <td>{OPERATION_LABELS[operation]}</td>
+            <td className="n">
+              {correct} of {answered}
+            </td>
+            <td className="n">{formatPercent(accuracy)}</td>
+            <td className="n">{formatResponseTime(averageMs)}</td>
+          </tr>
+        ))}
+      />
+    </section>
+  );
+}
 
-  const rows = run.logs
+function ProblemLog({ logs, mistakeCount }: { logs: readonly AnswerLog[]; mistakeCount: number }) {
+  const [filter, setFilter] = useState<LogFilter>("all");
+  const rows = logs
     .map((log, index) => ({ log, number: index + 1 }))
-    .filter(({ log }) => activeFilter === "all" || log.status === "incorrect");
+    .filter(({ log }) => filter === "all" || log.status === "incorrect");
 
   return (
-    <section className="problem-log results-log" aria-labelledby="problem-log-title">
-      <div className="section-heading">
+    <section aria-labelledby="log-title" className="slab">
+      <div className="head">
         <div>
-          <p className="section-kicker">Review</p>
-          <h2 id="problem-log-title">Problem log</h2>
+          <h2 id="log-title">Problem log</h2>
+          <p>
+            {logs.length} {logs.length === 1 ? "problem" : "problems"}, {mistakeCount || "none"} wrong
+          </p>
         </div>
-        <span className="selection-count">
-          {run.problemsSeen} {run.problemsSeen === 1 ? "problem" : "problems"} seen
-        </span>
+        <Seg legend="Show" onChange={setFilter} options={LOG_FILTERS} value={filter} />
       </div>
-
-      <div className="results-filter" role="group" aria-label="Filter problems">
-        <button
-          aria-pressed={activeFilter === "all"}
-          className="results-filter-button"
-          onClick={() => setFilter("all")}
-          type="button"
-        >
-          All <span className="results-filter-count">({run.logs.length})</span>
-        </button>
-        <button
-          aria-pressed={activeFilter === "mistakes"}
-          className="results-filter-button"
-          disabled={mistakeCount === 0}
-          onClick={() => setFilter("mistakes")}
-          type="button"
-        >
-          Mistakes <span className="results-filter-count">({mistakeCount})</span>
-        </button>
-      </div>
-
-      {rows.length === 0 ? (
-        <p className="results-log-empty">No mistakes this round.</p>
+      {rows.length > 0 ? (
+        <ResultTable
+          columns={[["#"], ["Problem"], ["You put", "n"], ["Answer", "n"], ["Time", "n"], ["Result"]]}
+          key={filter}
+          titleId="log-title"
+          rows={rows.map(({ log, number }) => (
+            <tr key={log.id}>
+              <td>{number}</td>
+              <td className="strong sum">{withMinus(log.problem.prompt)}</td>
+              <td className="n">{givenAnswer(log)}</td>
+              <td className="n">{withMinus(log.problem.answer)}</td>
+              <td className="n">{formatResponseTime(log.responseTimeMs)}</td>
+              <td>{STATUS_MARKS[log.status]}</td>
+            </tr>
+          ))}
+        />
       ) : (
-        <div className="table-wrap">
-          <table className="problem-table">
-            <thead>
-              <tr>
-                <th scope="col">#</th>
-                <th scope="col">Problem</th>
-                <th scope="col">Your answer</th>
-                <th scope="col">Result</th>
-                <th scope="col">Time</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(({ log, number }) => {
-                const isSlow = slowIds.has(log.id);
-                return (
-                  <tr key={log.id} className={`status-${log.status}`}>
-                    <td data-label="#" className="results-log-number">
-                      {number}
-                    </td>
-                    <td data-label="Problem" className="problem-expression">
-                      {log.problem.prompt}
-                    </td>
-                    <YourAnswerCell log={log} />
-                    <td data-label="Result">
-                      <span className="status-label">
-                        <span aria-hidden="true">{STATUS_SYMBOLS[log.status]}</span>{" "}
-                        {STATUS_LABELS[log.status]}
-                      </span>
-                    </td>
-                    <td
-                      data-label="Time"
-                      className={isSlow ? "results-time results-time-slow" : "results-time"}
-                    >
-                      {formatResponseTime(log.responseTimeMs)}
-                      {isSlow ? <span className="results-slow-tag">Slow</span> : null}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <p className="empty">No mistakes in this round.</p>
       )}
     </section>
   );
@@ -435,82 +281,90 @@ export default function ResultsScreen({
   run,
   runs,
   isLatestRun,
-  headingRef,
+  historyNotice,
   onChangeSettings,
   onPlayAgain,
 }: ResultsScreenProps) {
-  const category = useMemo(() => getRunCategory(run), [run]);
-  const bracketRuns = useMemo(
-    () => runsInBracket(runs, category.id, run.duration),
-    [runs, category.id, run.duration],
-  );
-  const { rank, total } = useMemo(() => getRank(run, bracketRuns), [run, bracketRuns]);
-  const displayedScore = useCountUp(run.correctCount, run.id);
-  const mistakes = useMemo(
-    () => run.logs.filter((log) => log.status === "incorrect"),
-    [run],
-  );
-  const slowest = useMemo(() => getSlowestCorrect(run.logs), [run]);
-  const slowIds = useMemo(() => new Set(slowest.map((log) => log.id)), [slowest]);
+  const scoreRef = useRef<HTMLDivElement>(null);
+  const category = getRunCategory(run);
+  const bracket = useBracket(run, runs);
+  const rank = bracket.findIndex(({ id }) => id === run.id) + 1;
+  const previousBest = getPreviousBest(run, bracket);
+  const mistakes = run.logs.filter((log) => log.status === "incorrect");
+  const bracketName = `${category.label}, ${shortDuration(run.duration)}`;
+
+  useLayoutEffect(() => {
+    if (scoreRef.current) assemble(scoreRef.current);
+  }, []);
 
   return (
-    <section
-      className="setup-card results-card"
-      aria-labelledby="results-title"
-      style={{ "--cat": category.color } as CSSProperties}
-    >
-      <div aria-hidden="true" className="results-glow" />
-      <header className="results-header">
-        <div className="results-title-block">
-          <p className="eyebrow">{isLatestRun ? "Round complete" : "Saved round"}</p>
-          <h1 id="results-title" ref={headingRef} tabIndex={-1}>
-            <span aria-hidden="true" className="results-score">
-              <span className="results-score-number">{displayedScore}</span> correct
-            </span>
-            <span className="visually-hidden">{run.correctCount} correct</span>
+    <Screen labelledBy="results-title" name="results" title="Round results">
+      <div className="result-top">
+        <div>
+          <h1 className="title" id="results-title" tabIndex={-1}>
+            {bracketName}
           </h1>
-          <p className="results-meta">
-            <CategoryBadge category={category} /> · {durationLabel(run.duration)} ·{" "}
-            {formatRunDate(run.endedAt)}
+          <div className="score">
+            <div className={run.correctCount > 99 ? "score-num long" : "score-num"} ref={scoreRef}>
+              {run.correctCount}
+            </div>
+          </div>
+          <p className="score-cap">{run.correctCount === 1 ? "correct answer" : "correct answers"}</p>
+          <p className="score-sub">{compareWithBest(run.correctCount, previousBest, isLatestRun)}</p>
+          {/* Always present, so a failed save is read out when it happens. */}
+          <p className="result-notice" role="status">
+            {historyNotice}
           </p>
-          <PersonalBestCallout run={run} bracketRuns={bracketRuns} category={category} />
+          <div className="acts">
+            <button className="btn hot" onClick={onPlayAgain} type="button">
+              Play again
+            </button>
+            <button className="btn" onClick={onChangeSettings} type="button">
+              Change settings
+            </button>
+          </div>
         </div>
-        <div className="results-actions">
-          <button className="secondary-button" onClick={onChangeSettings} type="button">
-            Change settings
-          </button>
-          <button className="start-button" onClick={onPlayAgain} type="button">
-            Play again <span aria-hidden="true">→</span>
-          </button>
-        </div>
-      </header>
+      </div>
 
-      <dl className="summary-grid results-summary" aria-label="Round summary">
-        <div className="summary-stat">
-          <dt>
-            Rank <span className="visually-hidden">among {category.label} rounds of this length</span>
-          </dt>
-          <dd>
-            #{rank} <span className="results-stat-sub">of {total}</span>
-          </dd>
-        </div>
-        <div className="summary-stat">
-          <dt>Attempted</dt>
-          <dd>{run.attemptedCount}</dd>
-        </div>
-        <div className="summary-stat">
-          <dt>Accuracy</dt>
-          <dd>{formatPercent(run.accuracy)}</dd>
-        </div>
-        <div className="summary-stat">
-          <dt>Avg. answer</dt>
-          <dd>{formatResponseTime(run.averageResponseTimeMs)}</dd>
-        </div>
-      </dl>
+      <div className="slab strip">
+        <dl className="facts">
+          <div>
+            <dt>
+              Rank<span className="visually-hidden"> in {bracketName}</span>
+            </dt>
+            <dd>
+              {rank} of {bracket.length}
+            </dd>
+          </div>
+          <div>
+            <dt>Attempted</dt>
+            <dd>{run.attemptedCount}</dd>
+          </div>
+          <div>
+            <dt>Accuracy</dt>
+            <dd>{run.attemptedCount > 0 ? formatPercent(run.accuracy) : "—"}</dd>
+          </div>
+          <div>
+            <dt>Average time</dt>
+            <dd>{formatResponseTime(run.averageResponseTimeMs)}</dd>
+          </div>
+          <div>
+            <dt>Played</dt>
+            <dd>
+              {formatShortDate(run.endedAt)} <small>{formatShortTime(run.endedAt)}</small>
+            </dd>
+          </div>
+        </dl>
+      </div>
 
-      <PracticePanel mistakes={mistakes} slowest={slowest} />
-
-      <ProblemLog key={run.id} run={run} mistakeCount={mistakes.length} slowIds={slowIds} />
-    </section>
+      <div className="two">
+        <div className="stack">
+          <MissedSlab mistakes={mistakes} run={run} />
+          <SlowestSlab logs={run.logs} />
+          <OperationsSlab logs={run.logs} />
+        </div>
+        <ProblemLog logs={run.logs} mistakeCount={mistakes.length} />
+      </div>
+    </Screen>
   );
 }

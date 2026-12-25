@@ -1,0 +1,21 @@
+/* ---------- Missed problems ---------- */
+.missbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }
+.miss-top .seg label { flex-grow: 0; } /* a short last row stays on the left */
+/* Tall enough to reach the 3D signs, which would show through the labels. */
+.miss-top .seg { background: linear-gradient(var(--trough), var(--trough)), var(--room); }
+.miss-top .seg small { font-size: .75rem; font-weight: 500; margin-left: .2em; }
+.miss-table .strong { white-space: nowrap; }
+.miss-section { color: var(--bone-2); font-size: var(--t-xs); }
+.miss-more { margin-top: var(--s4); }
+
+/* ---------- Smaller windows: the section goes under its problem ---------- */
+@media (max-width: 47.5em) {
+  .with-section thead, .with-section tbody { display: block; }
+  .with-section { display: block; }
+  .with-section tr { display: grid; grid-template-columns: 1.7fr repeat(4, minmax(0, 1fr)); align-items: end; border-bottom: 1px solid var(--glass-line); }
+  .with-section tbody tr:last-child { border-bottom: 0; }
+  .with-section th, .with-section td { border-bottom: 0; }
+  .with-section th:nth-child(2) { display: none; }
+  .with-section td:not(.miss-section) { padding-bottom: .15rem; }
+  .with-section .miss-section { grid-column: 1 / -1; order: 1; padding: 0 0 .55rem; }
+}

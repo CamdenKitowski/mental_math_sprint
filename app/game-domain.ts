@@ -55,6 +55,11 @@ export interface GameSettings {
   readonly duration: DurationSeconds;
   readonly operations: readonly Operation[];
   readonly ranges: GameRanges;
+  /**
+   * Set for rounds that replay missed problems: the category id they came
+   * from, or "all". Operations and ranges are then unused defaults.
+   */
+  readonly missed?: string;
 }
 
 export const DEFAULT_GAME_SETTINGS: GameSettings = Object.freeze({
@@ -82,6 +87,8 @@ export interface Problem {
   readonly operator: string;
   readonly answer: number;
   readonly prompt: string;
+  /** In a missed-problems round, the category id this was first missed in. */
+  readonly section?: string;
 }
 
 export type AnswerStatus = "correct" | "incorrect" | "unanswered";
@@ -176,21 +183,21 @@ export function isDurationSeconds(value: unknown): value is DurationSeconds {
 }
 
 /** Returns validation messages for a single inclusive integer range. */
-export function validateRange(range: NumberRange, label = "Range"): string[] {
+export function validateRange(range: NumberRange, label = "Range:"): string[] {
   const errors: string[] = [];
 
   if (!Number.isSafeInteger(range.min) || !Number.isSafeInteger(range.max)) {
-    errors.push(`${label} bounds must be whole numbers.`);
+    errors.push(`${label} use whole numbers.`);
     return errors;
   }
 
   if (range.min > range.max) {
-    errors.push(`${label} minimum cannot be greater than its maximum.`);
+    errors.push(`${label} the minimum is above the maximum.`);
     return errors;
   }
 
   if (range.max - range.min + 1 > MAX_RANGE_SIZE) {
-    errors.push(`${label} cannot contain more than ${MAX_RANGE_SIZE} numbers.`);
+    errors.push(`${label} no more than ${MAX_RANGE_SIZE} different numbers.`);
   }
 
   return errors;
@@ -240,43 +247,31 @@ export function validateGameSettings(
     errors.push("Each operation can only be selected once.");
   }
 
-  errors.push(
-    ...validateRange(settings.ranges.addition.left, "Addition left range"),
-    ...validateRange(settings.ranges.addition.right, "Addition right range"),
-    ...validateRange(
-      settings.ranges.multiplication.left,
-      "Multiplication left range",
-    ),
-    ...validateRange(
-      settings.ranges.multiplication.right,
-      "Multiplication right range",
-    ),
-  );
+  // Named as on the setup screen.
+  const { addition, multiplication } = settings.ranges;
+  const rangeErrors = [
+    ...validateRange(addition.left, "Add and subtract, first number:"),
+    ...validateRange(addition.right, "Add and subtract, second number:"),
+    ...validateRange(multiplication.left, "Multiply and divide, first number:"),
+    ...validateRange(multiplication.right, "Multiply and divide, second number:"),
+  ];
+  errors.push(...rangeErrors);
 
-  const allRangesValid = errors.every(
-    (error) =>
-      !error.includes("range") &&
-      !error.includes("bounds") &&
-      !error.includes("numbers"),
-  );
-
-  if (allRangesValid) {
+  if (rangeErrors.length === 0) {
     if (
       !additionExtremaAreSafe(
         settings.ranges.addition.left,
         settings.ranges.addition.right,
       )
     ) {
-      errors.push("Addition ranges can produce answers outside the safe integer range.");
+      errors.push("The add and subtract numbers can give answers outside the safe integer range.");
     }
 
     const productMax =
       maximumAbsoluteValue(settings.ranges.multiplication.left) *
       maximumAbsoluteValue(settings.ranges.multiplication.right);
     if (!Number.isSafeInteger(productMax)) {
-      errors.push(
-        "Multiplication ranges can produce answers outside the safe integer range.",
-      );
+      errors.push("The multiply and divide numbers can give answers outside the safe integer range.");
     }
 
     const divisorRange = settings.ranges.multiplication.left;
@@ -285,7 +280,7 @@ export function validateGameSettings(
       divisorRange.min === 0 &&
       divisorRange.max === 0
     ) {
-      errors.push("Division requires at least one non-zero left multiplier.");
+      errors.push("Division needs a non-zero first number.");
     }
   }
 
@@ -572,6 +567,7 @@ function copySettings(settings: GameSettings): GameSettings {
         right: { ...settings.ranges.multiplication.right },
       },
     },
+    ...(settings.missed === undefined ? {} : { missed: settings.missed }),
   };
 }
 
@@ -617,13 +613,19 @@ export function finalizeGameRun(
 
 export const createGameRun = finalizeGameRun;
 
-function endedAtTime(run: GameRun): number {
+function endedAtTime(run: Pick<GameRun, "endedAt">): number {
   const parsed = Date.parse(run.endedAt);
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+/** What a leaderboard place depends on. */
+export type RankedScore = Pick<
+  GameRun,
+  "id" | "score" | "accuracy" | "averageResponseTimeMs" | "endedAt"
+>;
+
 /** Best score first, then accuracy, response speed, recency, and stable id. */
-export function compareLeaderboardRuns(a: GameRun, b: GameRun): number {
+export function compareLeaderboardRuns(a: RankedScore, b: RankedScore): number {
   if (a.score !== b.score) return b.score - a.score;
   if (a.accuracy !== b.accuracy) return b.accuracy - a.accuracy;
 

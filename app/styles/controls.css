@@ -1,0 +1,114 @@
+/* ---------- Glass slab: a thick pane that leans to the pointer, then settles flat ---------- */
+.slab { --rx: 0deg; --ry: 0deg; --mx: 50%; --my: -30%; --lean: 0;
+  position: relative; min-width: 0; border: 1px solid var(--glass-line); border-top-color: var(--glass-lip); border-radius: var(--r-slab);
+  background: radial-gradient(420px 300px at var(--mx) var(--my), var(--glint), transparent 70%), var(--smoke);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(1.25); backdrop-filter: blur(var(--blur)) saturate(1.25);
+  box-shadow: calc(var(--lean) * 5px) var(--thick) 0 -1px var(--glass-under), var(--shadow);
+  padding: var(--s5); transition: transform 240ms ease-out, box-shadow 240ms ease-out; }
+.slab.tilting { transform: perspective(1300px) rotateX(var(--rx)) rotateY(var(--ry)); }
+.slab h2 { font-size: var(--t-md); font-weight: 600; font-stretch: 110%; line-height: 1.25; }
+.slab h2 + p { color: var(--bone-2); margin-top: var(--s1); }
+.head { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s5); align-items: baseline; justify-content: space-between; margin-bottom: var(--s4); }
+.note { color: var(--bone-2); font-size: var(--t-xs); }
+
+/* ---------- Buttons: small solids with a visible underside ---------- */
+.btn { --face: #283653; --under: #0f1930; --ink: var(--bone);
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s4); border: 0;
+  border-radius: var(--r-ctl); background: var(--face); color: var(--ink); font-weight: 600; text-decoration: none; white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 4px 0 var(--under); transform: translateY(0); transition: transform 90ms, box-shadow 90ms, background 160ms; }
+.btn:hover { background: color-mix(in srgb, var(--face) 88%, white); }
+.btn:active { transform: translateY(4px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 0 0 var(--under); }
+.btn.hot { --face: var(--hot); --under: var(--hot-under); --ink: var(--on-hot); }
+.btn.big { min-height: 64px; font-size: var(--t-lg); font-stretch: var(--wide); font-weight: 700; padding: 0 var(--s6);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 7px 0 var(--under), 0 16px 50px -8px rgba(90, 161, 254, .45); margin-bottom: 7px; }
+.btn.big:active { transform: translateY(7px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 0 0 var(--under); }
+.btn[aria-disabled=true] { --face: #283653; --under: #0f1930; --ink: var(--bone-2); box-shadow: 0 4px 0 var(--under); cursor: not-allowed; }
+.link { background: none; border: 0; padding: var(--s1) 0; color: var(--bone); text-decoration: underline; text-decoration-color: var(--bone-3); text-underline-offset: 3px; white-space: nowrap; }
+.link:hover { text-decoration-color: var(--hot); }
+kbd { font: 600 .8em/1 var(--font); border: 1px solid currentColor; border-radius: 3px; padding: .25em .45em; }
+
+/* ---------- Segments (radio groups) and switch ---------- */
+.seg { display: flex; flex-wrap: wrap; gap: 2px; background: var(--trough); border-radius: var(--r-ctl); padding: 3px; width: fit-content; max-width: 100%; box-shadow: inset 0 2px 5px rgba(0, 0, 0, .6); }
+.seg label { position: relative; flex: 1 0 auto; }
+.seg input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
+.seg span { display: block; text-align: center; padding: .45rem .75rem; border-radius: 3px; color: var(--bone-2); font-weight: 500; font-size: var(--t-xs); line-height: 1.4; white-space: nowrap; }
+.seg input:hover + span { color: var(--bone); }
+.seg input:checked + span { background: var(--bone); color: var(--on-bone); font-weight: 650; box-shadow: 0 2px 0 #7f8a96; }
+.seg input:focus-visible + span { outline: 2px solid var(--bone); outline-offset: 3px; }
+.switch { display: flex; align-items: center; gap: var(--s3); cursor: pointer; min-height: 44px; position: relative; }
+.switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; inset: 0; cursor: pointer; }
+.switch .track { flex: none; width: 48px; height: 26px; border-radius: 5px; background: var(--trough); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .7), 0 0 0 1px var(--glass-line); padding: 3px; }
+.switch .track::before { content: ""; display: block; width: 20px; height: 18px; border-radius: 3px; background: var(--bone-3); box-shadow: 0 2px 0 #3e4c6b; transition: transform 160ms var(--out), background 160ms; }
+.switch input:checked + .track::before { transform: translateX(22px); background: var(--hot); box-shadow: 0 2px 0 var(--hot-under); }
+.switch input:focus-visible + .track { outline: 2px solid var(--bone); outline-offset: 3px; }
+.switch-title { font-weight: 600; line-height: 1.3; }
+.switch-title .note { display: block; font-weight: 400; line-height: 1.5; }
+
+/* ---------- Tables ---------- */
+/* The padding leaves room for focus outlines, which scrolling would cut off. */
+.scroll { overflow-x: auto; margin: -6px; padding: 6px; }
+table { width: 100%; border-collapse: collapse; font-size: var(--t-sm); }
+th { text-align: left; font-weight: 500; font-size: var(--t-xs); color: var(--bone-2); vertical-align: bottom; }
+th, td { padding: .55rem .75rem .55rem 0; border-bottom: 1px solid var(--glass-line); }
+th:last-child, td:last-child { padding-right: 0; }
+tbody tr:last-child td { border-bottom: 0; }
+.n { text-align: right; }
+td.strong { font-weight: 650; font-stretch: 112%; }
+.bad { color: var(--hot); }
+.state { display: inline-flex; align-items: center; gap: .4em; white-space: nowrap; }
+.empty { color: var(--bone-2); padding: var(--s4) 0; }
+
+/* Stacked fractions */
+.fr { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; line-height: 1.02; font-size: .74em; }
+.fr i { font-style: normal; padding: 0 .12em; }
+.fr i + i { border-top: max(1px, .07em) solid currentColor; }
+td .fr { font-size: .88em; }
+
+/* ---------- Dialog ---------- */
+dialog { margin: auto; border: 1px solid var(--glass-line); border-top-color: var(--glass-lip); border-radius: var(--r-slab); background: var(--smoke-strong); color: var(--bone); padding: var(--s5); max-width: min(26.25rem, calc(100vw - 2rem)); box-shadow: 0 var(--thick) 0 -1px var(--glass-under), var(--shadow); }
+dialog::backdrop { background: rgba(2, 5, 13, .55); }
+dialog h2 { font-size: var(--t-lg); font-weight: 700; font-stretch: 115%; } dialog p { color: var(--bone-2); margin: var(--s2) 0 var(--s5); }
+.acts { display: flex; flex-wrap: wrap; gap: var(--s3); }
+
+/* ---------- Tooltip ---------- */
+.tip { position: fixed; z-index: 20; left: 0; top: 0; max-width: min(22rem, calc(100vw - 16px)); overflow-wrap: anywhere; pointer-events: none; white-space: pre-line; background: #dde9f6; color: var(--on-bone); font-weight: 550; font-size: var(--t-xs); line-height: 1.45; padding: .5rem .7rem; border-radius: var(--r-ctl); box-shadow: 0 4px 0 #7f8a96, 0 16px 30px rgba(0, 0, 0, .5); }
+.tip[hidden] { display: none; }
+
+/* ---------- Sortable table headings ---------- */
+.sort { position: relative; background: none; border: 0; padding: var(--s1) 0; }
+.sort:hover, [aria-sort] .sort { color: var(--bone); }
+[aria-sort] .sort::after { content: ""; position: absolute; left: calc(50% - 5px); bottom: -5px; border: solid transparent; border-width: 0 5px 6px; border-bottom-color: var(--hot); }
+[aria-sort="descending"] .sort::after { transform: scaleY(-1); }
+
+/* ---------- Smaller windows. In em, so large browser text gets the narrow layout too ---------- */
+@media (max-width: 47.5em) {
+  .seg span { padding-inline: .55rem; }
+  th, td { padding-right: .5rem; }
+  table { font-size: .875rem; }
+  th { font-size: .75rem; }
+}
+
+/* ---------- Touch: 44px targets ---------- */
+@media (pointer: coarse) {
+  .seg label { min-width: 44px; }
+  .seg span { display: grid; place-content: center; min-height: 44px; }
+  .link { position: relative; min-height: 44px; }
+  /* Short words like "Open" are narrower than a fingertip. */
+  .link::before { content: ""; position: absolute; inset: 0 0 0 -12px; }
+  /* The label stays at the bottom, on its arrow and level with plain headings. */
+  .sort { display: inline-flex; align-items: flex-end; min-height: 44px; }
+  .sort::before { content: ""; position: absolute; inset: 0 -5px; }
+}
+
+/* ---------- Preferences ---------- */
+@media (prefers-reduced-transparency: reduce) {
+  :root { --smoke: var(--room-up); --smoke-strong: var(--room-up); --trough: #050a17; }
+  .slab { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+/* Forced colours drop the backgrounds that show what is picked. */
+@media (forced-colors: active) {
+  .btn, .seg, .switch .track { border: 1px solid; }
+  .seg input:checked + span { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .switch .track::before { background: ButtonText; }
+  .switch input:checked + .track::before { background: Highlight; }
+}

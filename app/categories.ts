@@ -27,53 +27,34 @@ function usesRangeGroup(operations: readonly Operation[], group: RangeGroup): bo
  * different custom setups are never ranked together. Plain `"custom"` is only
  * used when settings are incomplete (e.g. while the setup form is invalid).
  */
-export type PresetCategoryId = "classic" | "warm-up" | "times-tables" | "challenge";
-export type CategoryId = PresetCategoryId | "custom" | `custom:${string}`;
+export type PresetCategoryId = "classic" | "times-tables" | "challenge";
+export type CategoryId =
+  | PresetCategoryId
+  | "custom"
+  | `custom:${string}`
+  /** Rounds made of missed problems: `missed:all` or `missed:<category id>`. */
+  | `missed:${string}`;
 
 export interface RoundCategory {
   id: CategoryId;
   label: string;
   /** One-line summary of what the category practises, without the duration. */
   description: string;
-  /**
-   * CSS custom property holding the category color, e.g. `var(--cat-classic)`.
-   * Colors are validated for the dark surface in a fixed order (blue, orange,
-   * violet, magenta) and always appear next to the category's text label.
-   */
-  color: string;
   /** Settings applied by the setup screen's preset button; null for custom. */
   preset: GameSettings | null;
 }
-
-const CUSTOM_COLOR = "var(--cat-custom)";
 
 export const ROUND_CATEGORIES: readonly RoundCategory[] = [
   {
     id: "classic",
     label: "Classic",
     description: "All four operations",
-    color: "var(--cat-classic)",
     preset: DEFAULT_GAME_SETTINGS,
-  },
-  {
-    id: "warm-up",
-    label: "Warm-up",
-    description: "+ and − up to 20",
-    color: "var(--cat-warm-up)",
-    preset: {
-      duration: 60,
-      operations: ["addition", "subtraction"],
-      ranges: {
-        addition: { left: { min: 1, max: 20 }, right: { min: 1, max: 20 } },
-        multiplication: DEFAULT_GAME_SETTINGS.ranges.multiplication,
-      },
-    },
   },
   {
     id: "times-tables",
     label: "Times tables",
     description: "× and ÷ up to 12",
-    color: "var(--cat-times-tables)",
     preset: {
       duration: 60,
       operations: ["multiplication", "division"],
@@ -87,7 +68,6 @@ export const ROUND_CATEGORIES: readonly RoundCategory[] = [
     id: "challenge",
     label: "Challenge",
     description: "Bigger numbers, all four",
-    color: "var(--cat-challenge)",
     preset: {
       duration: 120,
       operations: [...OPERATIONS],
@@ -101,7 +81,6 @@ export const ROUND_CATEGORIES: readonly RoundCategory[] = [
     id: "custom",
     label: "Custom",
     description: "Your own operations and ranges",
-    color: "var(--cat-custom)",
     preset: null,
   },
 ];
@@ -152,15 +131,28 @@ function customCategory(
     id,
     label: customLabel(ordered),
     description: description || GENERIC_CUSTOM.description,
-    color: CUSTOM_COLOR,
     preset: null,
   };
 }
 
-/** Looks up any category id, including generated `custom:` ids. */
+const MISSED_PREFIX = "missed:";
+
+/** The category for rounds that replay one section's misses, or all of them. */
+function missedCategory(section: string): RoundCategory {
+  const source = section === "all" ? null : getCategory(section as CategoryId);
+  return {
+    id: `missed:${section}`,
+    label: `Missed · ${source?.label ?? "All combined"}`,
+    description: source?.description ?? "Missed problems from every section",
+    preset: null,
+  };
+}
+
+/** Looks up any category id, including generated `custom:` and `missed:` ids. */
 export function getCategory(id: CategoryId): RoundCategory {
   const known = CATEGORY_BY_ID.get(id);
   if (known) return known;
+  if (id.startsWith(MISSED_PREFIX)) return missedCategory(id.slice(MISSED_PREFIX.length));
 
   const match = /^custom:([a-z,]+):(.*)$/.exec(id);
   if (!match) return GENERIC_CUSTOM;
@@ -176,6 +168,23 @@ export function getCategory(id: CategoryId): RoundCategory {
     }
   }
   return operations.length > 0 ? customCategory(operations, ranges) : GENERIC_CUSTOM;
+}
+
+/**
+ * Labels for showing several categories side by side. Two custom setups can
+ * share a name (e.g. Addition 1–10 vs 2–100), so those also show their ranges.
+ */
+export function categoryDisplayLabels(
+  categories: readonly RoundCategory[],
+): Map<CategoryId, string> {
+  return new Map(
+    categories.map((category) => [
+      category.id,
+      categories.some((other) => other.id !== category.id && other.label === category.label)
+        ? `${category.label} · ${category.description}`
+        : category.label,
+    ]),
+  );
 }
 
 function sameRange(a: NumberRange, b: NumberRange): boolean {
@@ -201,8 +210,9 @@ export function matchesCategoryPreset(
 }
 
 export function getCategoryForSettings(
-  settings: Pick<GameSettings, "operations" | "ranges">,
+  settings: Pick<GameSettings, "operations" | "ranges" | "missed">,
 ): RoundCategory {
+  if (settings.missed !== undefined) return missedCategory(settings.missed);
   return (
     ROUND_CATEGORIES.find(
       (category) => category.preset && matchesCategoryPreset(settings, category.preset),
@@ -214,20 +224,9 @@ export function getRunCategory(run: GameRun): RoundCategory {
   return getCategoryForSettings(run.settings);
 }
 
-/** Runs of one category and round length: the set a score is ranked within. */
-export function runsInBracket(
-  runs: readonly GameRun[],
-  categoryId: CategoryId,
-  duration: GameRun["duration"],
-): GameRun[] {
-  return runs.filter(
-    (run) => run.duration === duration && getRunCategory(run).id === categoryId,
-  );
-}
-
 /**
  * Categories to offer as leaderboard filters: every preset, then each custom
- * setup that has saved runs (most-played first). `include` keeps a selected
+ * setup and missed-problems section with saved runs (most-played first). `include` keeps a selected
  * category listed even when it currently has no runs.
  */
 export function listLeaderboardCategories(

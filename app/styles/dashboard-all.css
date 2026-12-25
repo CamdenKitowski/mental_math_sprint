@@ -1,0 +1,25 @@
+/* ---------- Dashboard, Everything view (and the parts the Sprint view shares) ---------- */
+/* As many columns as there are numbers: the best quiz score is only there after a quiz. */
+@media (min-width: 73.8125em) {
+  .kpis-any { grid-template-columns: auto; grid-auto-columns: minmax(max-content, 1fr); grid-auto-flow: column; }
+}
+
+.operations .sg { display: inline-block; width: 1.1em; font-weight: 700; }
+.operations .meter { grid-column: 1 / -1; }
+.weakest { margin-left: .6em; color: var(--hot); font-weight: 600; white-space: nowrap; }
+
+.score-table td:first-child { min-width: 7rem; }
+.score-table .date { white-space: nowrap; }
+/* Sortable headings line up with the plain ones beside them. */
+.score-table .sort { margin-block: calc(-1 * var(--s1)); }
+.show-all { margin-top: var(--s4); }
+/* A short list, or one beside a fully opened list, is as tall as its content instead of stretching. */
+.bests:not(:has(.show-all)), .dash:has(.show-all[aria-expanded="true"]) > :is(.bests, .bests ~ .slab) { align-self: start; }
+
+@media (pointer: coarse) { .score-table .link { min-height: 44px; } }
+@media (max-width: 47.5em) {
+  .score-table .optional { display: none; }
+  .score-table :is(th, td):not(:last-child) { padding-right: .4rem; }
+  .score-table td:first-child { min-width: 5rem; }
+  .score-table td .link { font-size: var(--t-xs); }
+}

@@ -2,7 +2,19 @@ import type { KeyboardEvent, RefObject } from "react";
 import type { CategoryId } from "./categories";
 import type { ClearScope } from "./game-storage";
 import type { DurationSeconds, GameRun, GameSettings, Problem } from "./game-domain";
+import type { MissedEntry, MissedSection } from "./missed-problems";
 import type { DraftValidation, SettingsDraft } from "./settings-draft";
+
+/** Props for app/missed-screen.tsx (default export MissedScreen). */
+export interface MissedScreenProps {
+  /** Every wrong answer on record, in any order. */
+  entries: readonly MissedEntry[];
+  section: MissedSection;
+  onSectionChange: (section: MissedSection) => void;
+  duration: DurationSeconds;
+  onDurationChange: (duration: DurationSeconds) => void;
+  onStart: (section: MissedSection, duration: DurationSeconds) => void;
+}
 
 /** Props for app/setup-screen.tsx (default export SetupScreen). */
 export interface SetupScreenProps {
@@ -10,31 +22,21 @@ export interface SetupScreenProps {
   /** Replace the whole draft (presets, toggles, range edits, duration). */
   onDraftChange: (update: (current: SettingsDraft) => SettingsDraft) => void;
   validation: DraftValidation;
-  practiceMode: boolean;
-  onPracticeModeChange: (enabled: boolean) => void;
   historyNotice: string | null;
   /** Called with validated settings when the form is submitted. */
   onStart: (settings: GameSettings) => void;
-  /** Attach to the page <h1>; it receives focus when returning to setup. */
-  headingRef: RefObject<HTMLHeadingElement | null>;
 }
 
-/** Shown briefly after each answer when practice mode is on. */
+/** Outcome of the answer just given: "Right" flies past, "Wrong" shatters. */
 export interface AnswerFeedback {
-  /** Unique per answer; use as a React key so the animation replays. */
+  /** Unique per answer, so the effect plays every time. */
   id: string;
   correct: boolean;
-  /** The correct answer to the problem just submitted. */
-  answer: number;
 }
 
 /** Props for app/game-screen.tsx (default export GameScreen). */
 export interface GameScreenProps {
-  /** Changes every time a new round's clock starts; key timer animations on it. */
-  roundId: number;
   duration: DurationSeconds;
-  /** Category of the round being played (from app/categories.ts). */
-  categoryId: CategoryId;
   /** Whole seconds left. */
   timeRemaining: number;
   answeredCount: number;
@@ -46,8 +48,9 @@ export interface GameScreenProps {
   inputRef: RefObject<HTMLInputElement | null>;
   /** Handles Esc-to-submit. Attach to the answer input's onKeyDown. */
   onAnswerKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
+  /** The Submit button; same as Esc. */
+  onSubmit: () => void;
   onEndRound: () => void;
-  practiceMode: boolean;
   feedback: AnswerFeedback | null;
 }
 
@@ -58,14 +61,14 @@ export interface ResultsScreenProps {
   runs: readonly GameRun[];
   /** True when `run` was just played, false when viewing a saved run. */
   isLatestRun: boolean;
-  /** Attach to the results <h1> (tabIndex -1); it receives focus on open. */
-  headingRef: RefObject<HTMLHeadingElement | null>;
+  /** Shown when the round could not be saved. */
+  historyNotice: string | null;
   onChangeSettings: () => void;
   onPlayAgain: () => void;
 }
 
-/** Props for app/leaderboard-panel.tsx (default export LeaderboardPanel). */
-export interface LeaderboardPanelProps {
+/** Props for app/scores-screen.tsx (default export ScoresScreen). */
+export interface ScoresScreenProps {
   /** Rankings are per category *and* round length. */
   category: CategoryId;
   onCategoryChange: (category: CategoryId) => void;
@@ -78,8 +81,6 @@ export interface LeaderboardPanelProps {
    * the number of rounds deleted, or null on failure. Confirm with the player first.
    */
   onClearHistory: (scope?: ClearScope) => Promise<number | null>;
-  onViewRun: (run: GameRun) => void;
   /** Every saved run on this device (all durations), newest first. */
   runs: readonly GameRun[];
-  viewedRunId: string | null;
 }

@@ -35,6 +35,10 @@ class FakeD1 {
         throw new Error(`Unexpected all(): ${sql}`);
       },
       first: async () => {
+        if (sql === "SELECT payload FROM game_runs WHERE id = ?") {
+          const row = this.rows.find(({ id }) => id === values[0]);
+          return row ? { payload: row.payload } : null;
+        }
         if (sql.startsWith("SELECT COUNT(*)")) return { total: this.rows.length };
         throw new Error(`Unexpected first(): ${sql}`);
       },
@@ -59,7 +63,12 @@ class FakeD1 {
   };
 }
 
-function makeRun(id: string, duration: DurationSeconds, settings: Partial<GameSettings> = {}): GameRun {
+function makeRun(
+  id: string,
+  duration: DurationSeconds,
+  settings: Partial<GameSettings> = {},
+  answer = "5",
+): GameRun {
   const startedAtMs = Date.UTC(2026, 0, 1);
   const base = { ...cloneDefaultSettings(), duration, ...settings };
   const problem = {
@@ -73,7 +82,7 @@ function makeRun(id: string, duration: DurationSeconds, settings: Partial<GameSe
   };
   return finalizeGameRun(
     base,
-    [createAnswerLog(problem, "5", { id: `${id}-a`, problemStartedAtMs: startedAtMs, answeredAtMs: startedAtMs + 500 })],
+    [createAnswerLog(problem, answer, { id: `${id}-a`, problemStartedAtMs: startedAtMs, answeredAtMs: startedAtMs + 500 })],
     { id, startedAtMs, endedAtMs: startedAtMs + duration * 1000, rng: () => 0.5 },
   );
 }
@@ -86,17 +95,21 @@ const timesTables: Partial<GameSettings> = {
   },
 };
 
-async function callWorker(db: FakeD1, body: unknown) {
+async function fetchWorker(db: unknown, path: string, init?: RequestInit): Promise<Response> {
   const { default: worker } = await import("../dist/server/index.js");
   return worker.fetch(
-    new Request("http://localhost/api/runs", {
-      method: "DELETE",
-      headers: { "content-type": "application/json" },
-      body: typeof body === "string" ? body : JSON.stringify(body),
-    }),
+    new Request(`http://localhost${path}`, init),
     { DB: db, ASSETS: { fetch: async () => new Response(null, { status: 404 }) } },
     { waitUntil() {}, passThroughOnException() {} },
   );
+}
+
+function callWorker(db: FakeD1, body: unknown): Promise<Response> {
+  return fetchWorker(db, "/api/runs", {
+    method: "DELETE",
+    headers: { "content-type": "application/json" },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
 }
 
 function seed(): FakeD1 {
@@ -142,5 +155,97 @@ test("ambiguous or malformed delete requests are refused and delete nothing", as
     const response = await callWorker(db, body);
     assert.equal(response.status, 400, JSON.stringify(body));
     assert.equal(db.rows.length, 63);
+  }
+});
+
+test("missed problems cover every stored round, beyond the leaderboard's cap", async () => {
+  const db = new FakeD1();
+  db.rows = Array.from({ length: 60 }, (_, index) => {
+    const run = makeRun(`missed-${index}`, 60, {}, "6");
+    return { id: run.id, duration: run.duration, payload: JSON.stringify(run) };
+  });
+  db.rows.push({ id: "broken", duration: 60, payload: "not json" });
+
+  const call = (method: string) => fetchWorker(db, "/api/missed", { method });
+
+  const { missed } = await (await call("GET")).json();
+  assert.equal(missed.length, 60);
+  assert.equal(missed[0].givenAnswer, "6");
+  assert.equal(missed[0].categoryId, "classic");
+  assert.equal((await call("POST")).status, 405);
+});
+
+test("the dashboard feed lists every valid stored round, beyond the leaderboard's cap", async () => {
+  const db = seed();
+  const { logs, ...withoutLogs } = makeRun("no-logs", 60);
+  assert.equal(logs.length, 1);
+  db.rows.push(
+    { id: "broken", duration: 60, payload: "not json" },
+    { id: "null", duration: 60, payload: "null" },
+    { id: "no-logs", duration: 60, payload: JSON.stringify(withoutLogs) },
+  );
+
+  const response = await fetchWorker(db, "/api/rounds");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  const { rounds } = await response.json();
+  assert.equal(rounds.length, 63);
+  assert.deepEqual(rounds[0], {
+    id: "classic-60",
+    endedAt: "2026-01-01T00:01:00.000Z",
+    duration: 60,
+    categoryId: "classic",
+    score: 1,
+    answered: 1,
+    correct: 1,
+    incorrect: 0,
+    accuracy: 100,
+    averageResponseTimeMs: 500,
+    elapsedMs: 60_000,
+    operations: { addition: { answered: 1, correct: 1, responseTimeMs: 500 } },
+  });
+
+  const { runs } = await (await fetchWorker(db, "/api/runs")).json();
+  assert.ok(runs.length < 63, "the leaderboard's own list stays capped");
+});
+
+test("the dashboard feed is read-only", async () => {
+  for (const method of ["POST", "PUT", "DELETE"]) {
+    const db = seed();
+    const response = await fetchWorker(db, "/api/rounds", { method });
+    assert.equal(response.status, 405);
+    assert.equal(response.headers.get("allow"), "GET");
+    assert.equal(db.rows.length, 63);
+  }
+});
+
+test("one round can be fetched with its log, or is a 404", async () => {
+  const db = seed();
+  db.rows.push({ id: "broken", duration: 60, payload: "not json" });
+
+  const found = await fetchWorker(db, "/api/runs?id=times-60-59");
+  assert.equal(found.status, 200);
+  assert.equal(found.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await found.json(), { run: JSON.parse(JSON.stringify(makeRun("times-60-59", 60, timesTables))) });
+
+  for (const id of ["missing", "broken", ""]) {
+    const response = await fetchWorker(db, `/api/runs?id=${id}`);
+    assert.equal(response.status, 404, `id "${id}"`);
+    assert.deepEqual(await response.json(), { error: "Run not found." });
+  }
+});
+
+test("the round endpoints answer 503 when the database fails", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const db = {
+    prepare: () => ({}),
+    batch: async () => {
+      throw new Error("offline");
+    },
+  };
+  for (const path of ["/api/rounds", "/api/runs?id=x"]) {
+    const response = await fetchWorker(db, path);
+    assert.equal(response.status, 503, path);
+    assert.ok((await response.json()).error);
   }
 });

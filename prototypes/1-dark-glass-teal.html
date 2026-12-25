@@ -1,0 +1,1281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arithmetic Sprint: glass, teal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   Dark glass. A lit window at night, seen through panes.
+   Change the look here; everything below reads these values.
+   ============================================================ */
+:root {
+  color-scheme: dark;
+
+  /* Night backdrop */
+  --night-top: #035c69;        /* sky, lightest green */
+  --night-mid: #01353d;
+  --night-low: #011317;        /* ground, near black */
+  --tree-far: #013139;
+  --tree-near: #010e11;
+
+  /* The light behind the glass */
+  --lamp: #46decc;
+  --lamp-deep: #079d83;
+  --ember: #d9502a;            /* last ten seconds */
+  --light-x: 18.5vw;           /* centre of the lit window; the live round moves it */
+  --light-y: 0;
+  --light-level: 1;            /* 1 bright, 0.3 nearly out */
+
+  /* Glass, tier 1: sidebar and workspace */
+  --glass-tint: rgba(1, 25, 30, .60);
+  --glass-tint-side: rgba(1, 33, 39, .54);
+  --glass-blur: blur(30px) saturate(1.5);
+  /* Glass, tier 2: inspector, dialog, tooltip */
+  --glass-2-tint: rgba(19, 53, 59, .84);
+  --glass-2-blur: blur(44px) saturate(1.7);
+  /* Used when backdrop-filter is missing or transparency is turned down */
+  --glass-solid: #00262c;
+  --glass-2-solid: #10363d;
+  --edge: rgba(255, 255, 255, .10);
+  --edge-top: rgba(226, 251, 250, .38);
+  --inner-shadow: inset 0 -40px 60px -50px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(226, 251, 250, .10);
+  --drop-shadow: 0 30px 70px -20px rgba(0, 0, 0, .65), 0 4px 14px rgba(0, 0, 0, .25);
+  --well: rgba(0, 0, 0, .24);  /* pressed-in areas: tracks, inputs */
+  --lift: rgba(255, 255, 255, .13); /* raised areas: selected segments */
+  --rule: rgba(255, 255, 255, .10); /* splits inside a pane */
+
+  /* Ink */
+  --ink: #e9f6f8;
+  --ink-2: #bfd2d6;
+  --accent: #66e4d6;
+  --accent-ink: #091e1b;       /* text on the accent */
+
+  /* Data */
+  --good: #4fa67a;
+  --bad: #e0694a;
+  --bad-ink: #ffb8a2;          /* error text */
+  --neutral: #c1d5da;          /* skipped */
+  --empty: rgba(255, 255, 255, .15); /* not reached */
+
+  /* Type */
+  --font: "Figtree", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --t-s: .8125rem;
+  --t-m: .9375rem;
+  --t-l: 1.1875rem;
+  --t-xl: 1.75rem;
+  --t-huge: clamp(5.5rem, 9.5vw, 9.5rem);
+  --w-thin: 300;
+
+  /* Space */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
+  --frame: 28px;               /* backdrop left showing round the app */
+  --gap: 14px;                 /* backdrop between the panes */
+  --side-w: 236px;
+
+  /* Shape: outer, control, inner control */
+  --r-pane: 24px; --r-ctl: 12px; --r-in: 9px;
+
+  --ease: cubic-bezier(.3, .7, .2, 1);
+}
+
+/* ---------- Base ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--night-low); }
+body { margin: 0; font: 400 var(--t-m)/1.45 var(--font); color: var(--ink); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, ul, dl, dd, figure { margin: 0; padding: 0; }
+ul { list-style: none; }
+h1 { font-size: var(--t-xl); font-weight: 400; letter-spacing: -.015em; line-height: 1.15; }
+h2 { font-size: var(--t-l); font-weight: 500; letter-spacing: -.005em; line-height: 1.25; }
+h3 { font-size: var(--t-m); font-weight: 500; }
+button, input, select { font: inherit; color: inherit; letter-spacing: inherit; font-variant-numeric: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+a { color: inherit; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1:focus { outline: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.dim { color: var(--ink-2); }
+.small { font-size: var(--t-s); }
+
+/* ---------- Backdrop ---------- */
+.scene { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+  background:
+    radial-gradient(60% 55% at 78% 4%, rgba(42, 167, 188, .42), transparent 70%),
+    linear-gradient(180deg, var(--night-top) 0%, var(--night-mid) 46%, var(--night-low) 92%); }
+.scene svg { position: absolute; inset: -4%; width: 108%; height: 108%; }
+.trees-far { fill: var(--tree-far); filter: blur(7px); }
+.trees-near { fill: var(--tree-near); filter: blur(2.5px); }
+.lamp { position: absolute; left: 0; top: var(--light-y); height: 100%; width: 0; transform: translateX(var(--light-x)); opacity: var(--light-level);
+  transition: transform 1.2s var(--ease), opacity 1.2s linear; }
+.halo { position: absolute; left: -46vmax; top: -10vh; width: 92vmax; height: 110vh; background: radial-gradient(closest-side, rgba(52, 217, 195, .52), rgba(4, 162, 133, .2) 45%, transparent); }
+.window { position: absolute; left: -150px; top: 4vh; width: 300px; height: 90vh; display: grid; grid-template: repeat(4, 1fr) / 1fr 1fr; gap: 13px; padding: 13px; background: #081d18; filter: blur(2.5px); }
+.window i { background: linear-gradient(180deg, #91f8ef, var(--lamp) 38%, var(--lamp-deep)); transition: background-color 1s; }
+.window i:nth-child(odd) { background: linear-gradient(100deg, var(--lamp-deep) 4%, #2bd2bd 40%, #98faf3 100%); }
+.window i:nth-child(n+7) { filter: brightness(.72); }
+.lamp-ember { position: absolute; left: -150px; top: 4vh; width: 300px; height: 90vh; background: var(--ember); mix-blend-mode: color; opacity: 0; transition: opacity 1s; filter: blur(12px); }
+.far-light { position: absolute; right: 13vw; bottom: 17vh; width: 62px; height: 92px; background: linear-gradient(#44d5c4, #00856c); filter: blur(7px); opacity: .75; }
+.far-light::after { content: ""; position: absolute; inset: -170px; background: radial-gradient(closest-side, rgba(25, 200, 173, .34), transparent); }
+.grain { position: absolute; inset: 0; opacity: .13; mix-blend-mode: overlay; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E"); }
+
+/* ---------- Glass ----------
+   The blur sits on ::before, not on the pane, so tier 2 glass placed inside
+   a pane can still blur what is behind it. */
+.glass, .glass-2 { position: relative; isolation: isolate; border-radius: var(--r-pane); box-shadow: var(--drop-shadow); }
+.glass::before, .glass-2::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; box-shadow: var(--inner-shadow);
+  background: linear-gradient(165deg, rgba(255, 255, 255, .085), transparent 34%), var(--glass-tint);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.side.glass::before { background: linear-gradient(165deg, rgba(255, 255, 255, .1), transparent 40%), var(--glass-tint-side); }
+.glass-2::before { background: linear-gradient(165deg, rgba(255, 255, 255, .12), transparent 40%), var(--glass-2-tint); -webkit-backdrop-filter: var(--glass-2-blur); backdrop-filter: var(--glass-2-blur); }
+/* One-pixel edge: bright along the top, catching the lamp where it is nearest */
+.glass::after, .glass-2::after { content: ""; position: absolute; inset: 0; z-index: 3; padding: 1px; border-radius: inherit; pointer-events: none;
+  background:
+    radial-gradient(420px 60% at calc(var(--light-x) - var(--pane-x, 0px)) 50%, rgba(119, 242, 229, calc(.6 * var(--light-level))), transparent),
+    linear-gradient(180deg, var(--edge-top), var(--edge) 90px, var(--edge));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.glass-2 { border-radius: 18px; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --glass-tint: var(--glass-solid); --glass-tint-side: var(--glass-solid); --glass-2-tint: var(--glass-2-solid); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass-tint: var(--glass-solid); --glass-tint-side: var(--glass-solid); --glass-2-tint: var(--glass-2-solid); --glass-blur: none; --glass-2-blur: none; }
+}
+
+/* ---------- App frame ---------- */
+.shell { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); gap: var(--gap); padding: var(--frame); height: 100vh; height: 100dvh;
+  transition: grid-template-columns .5s var(--ease), padding .5s var(--ease), gap .5s var(--ease); }
+.work { --pane-x: calc(var(--frame) + var(--side-w) + var(--gap)); min-width: 0; min-height: 0; overflow: hidden; }
+.view { height: 100%; animation: arrive .3s ease-out; }
+@keyframes arrive { from { opacity: 0; } }
+.side { --pane-x: var(--frame); overflow: hidden; transition: opacity .25s, visibility .25s; }
+.side-in { width: var(--side-w); height: 100%; padding: var(--s5) var(--s3); display: flex; flex-direction: column; gap: var(--s6); overflow-y: auto; }
+.brand { padding: 0 var(--s3); font-size: var(--t-l); font-weight: 500; letter-spacing: -.01em; }
+.nav { display: grid; gap: 2px; }
+.nav a { padding: 9px var(--s3); border-radius: var(--r-ctl); text-decoration: none; color: var(--ink-2); }
+.nav a:hover { background: rgba(255, 255, 255, .06); color: var(--ink); }
+.nav a[aria-current] { background: var(--lift); color: var(--ink); font-weight: 500; box-shadow: inset 0 1px 0 rgba(226, 251, 250, .16); }
+.bests h2 { padding: 0 var(--s3) var(--s2); font-size: var(--t-s); color: var(--ink-2); }
+.bests button { width: 100%; display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 6px var(--s3); border-radius: var(--r-ctl); text-align: left; }
+.bests button:hover { background: rgba(255, 255, 255, .06); }
+.bests small { display: block; font-size: var(--t-s); color: var(--ink-2); }
+.bests b { font-size: 1.75rem; font-weight: var(--w-thin); letter-spacing: -.02em; }
+
+/* Split panes inside the workspace */
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); height: 100%; }
+.pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.pane + .pane { border-left: 1px solid var(--rule); background: rgba(0, 0, 0, .10); }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s6); scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .22) transparent; }
+.foot { padding: var(--s4) var(--s6) var(--s5); border-top: 1px solid var(--rule); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); }
+
+/* ---------- Controls ---------- */
+.btn { min-height: 44px; padding: 0 var(--s5); border-radius: var(--r-ctl); background: rgba(255, 255, 255, .10); box-shadow: inset 0 1px 0 rgba(226, 251, 250, .18), inset 0 0 0 1px rgba(255, 255, 255, .06); font-weight: 500; white-space: nowrap; transition: background .15s; }
+.btn:hover { background: rgba(255, 255, 255, .17); }
+.btn:active { background: rgba(255, 255, 255, .07); }
+.btn.main { background: linear-gradient(180deg, #86efe4, var(--accent) 55%, #4ed9c8); color: var(--accent-ink); font-weight: 600; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55); }
+.btn.main:hover { background: #98f5eb; }
+.btn.main:active { background: #4ad0c1; }
+.btn.main:focus-visible { outline-color: var(--ink); }
+.btn.big { width: 100%; min-height: 58px; font-size: var(--t-l); }
+.link { padding: 5px 9px; margin: -5px -9px; border-radius: var(--r-in); color: var(--accent); font-weight: 500; white-space: nowrap; }
+.link:hover { background: rgba(255, 255, 255, .09); }
+.seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--r-ctl); background: var(--well); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .4), 0 1px 0 rgba(255, 255, 255, .06); }
+.seg button { min-height: 32px; padding: 0 var(--s3); border-radius: var(--r-in); color: var(--ink-2); white-space: nowrap; }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { background: rgba(255, 255, 255, .19); color: var(--ink); font-weight: 500; box-shadow: inset 0 1px 0 rgba(226, 251, 250, .25), 0 1px 4px rgba(0, 0, 0, .35); }
+.seg.wide { display: flex; }
+.seg.wide button { flex: 1; padding: 0 2px; min-height: 38px; }
+select { min-height: 38px; padding: 0 var(--s3); border: 0; border-radius: var(--r-ctl); background: var(--well); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .4), 0 1px 0 rgba(255, 255, 255, .06); max-width: 100%; }
+option { background: var(--glass-2-solid); color: var(--ink); }
+.switch { flex: none; width: 50px; height: 30px; padding: 3px; border-radius: 15px; background: var(--well); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 255, 255, .22); transition: background .2s; }
+.switch i { display: block; width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(#fff, #cfdee2); box-shadow: 0 2px 5px rgba(0, 0, 0, .45); transition: transform .2s var(--ease); }
+.switch[aria-checked="true"] { background: var(--accent); }
+.switch[aria-checked="true"] i { transform: translateX(20px); }
+kbd { font: inherit; font-size: var(--t-s); font-weight: 500; padding: 2px 7px; border-radius: 6px; background: rgba(255, 255, 255, .13); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 1px 2px rgba(0, 0, 0, .4); }
+
+/* ---------- Tables ---------- */
+.tbl { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { font-size: var(--t-s); font-weight: 400; color: var(--ink-2); text-align: right; padding: var(--s2) var(--s2); white-space: nowrap; }
+td { text-align: right; padding: 9px var(--s2); border-top: 1px solid var(--rule); white-space: nowrap; }
+th:first-child, td:first-child { padding-left: 0; }
+th:last-child, td:last-child { padding-right: 9px; }
+.l { text-align: left; }
+tbody tr:hover td { background: rgba(255, 255, 255, .035); }
+td.score { font-size: var(--t-l); font-weight: 500; }
+.mark { display: inline-flex; align-items: center; gap: 6px; }
+.mark::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--good); }
+.mark.wrong::before { border-radius: 2px; background: var(--bad); }
+.mark.none::before { background: none; box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+.empty { padding: var(--s6) 0; color: var(--ink-2); }
+
+/* ---------- Setup (#sprint) ---------- */
+.setup { display: grid; gap: var(--s5); }
+.dial { font-size: var(--t-huge); font-weight: var(--w-thin); line-height: .86; letter-spacing: -.045em; margin-left: -.03em; padding: var(--s2) 0 var(--s1); }
+.presets { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin: 0 calc(var(--s3) * -1); }
+.presets button { position: relative; padding: var(--s3) var(--s3) var(--s3) 34px; border-radius: var(--r-ctl); text-align: left; line-height: 1.3; }
+.presets button::before { content: ""; position: absolute; left: 12px; top: 17px; width: 11px; height: 11px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+.presets button:hover { background: rgba(255, 255, 255, .05); }
+.presets [aria-pressed="true"] { background: var(--lift); box-shadow: inset 0 1px 0 rgba(226, 251, 250, .16); }
+.presets [aria-pressed="true"]::before { background: var(--accent); box-shadow: 0 0 0 3px rgba(102, 228, 214, .25); }
+.presets b { display: block; font-weight: 500; }
+.presets span { color: var(--ink-2); font-size: var(--t-s); }
+.ops { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s2); }
+.ops button { padding: var(--s2) 0 var(--s3); border-radius: var(--r-ctl); background: var(--well); color: var(--ink-2); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .4), 0 1px 0 rgba(255, 255, 255, .06); font-size: var(--t-s); }
+.ops i { display: block; font-style: normal; font-size: 2.25rem; font-weight: var(--w-thin); line-height: 1.15; }
+.ops button:hover { color: var(--ink); }
+.ops [aria-pressed="true"] { background: rgba(255, 255, 255, .15); color: var(--ink); box-shadow: inset 0 1px 0 rgba(226, 251, 250, .28), 0 2px 8px rgba(0, 0, 0, .3); }
+.ops [aria-pressed="true"] i { color: var(--accent); font-weight: 400; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s3) 0; border-top: 1px solid var(--rule); }
+.row p { font-size: var(--t-s); color: var(--ink-2); }
+.errors { color: var(--bad-ink); padding-bottom: var(--s3); }
+.errors:empty { display: none; }
+/* Range inspector: tier 2 glass over the seam between the two panes */
+.inspector { position: absolute; z-index: 5; left: calc(50% - 40px); bottom: 96px; width: min(380px, 48%); padding: var(--s5); }
+.inspector fieldset { border: 0; margin: 0; padding: var(--s4) 0 0; }
+.inspector legend { padding: 0; font-weight: 500; }
+.inspector fieldset:disabled { opacity: .55; }
+.range { display: grid; grid-template-columns: 1fr 78px auto 78px; align-items: center; gap: var(--s2); margin-top: var(--s2); }
+.range input { width: 100%; min-height: 40px; border: 0; border-radius: var(--r-in); text-align: center; background: rgba(0, 0, 0, .32); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .5), 0 1px 0 rgba(255, 255, 255, .1); }
+.range input[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--bad); }
+.records { display: grid; gap: var(--s5); align-content: start; }
+.filters { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; }
+
+/* ---------- Live round (#play, #quiz): one wide pane, light passing behind ---------- */
+body[data-live] { overflow: hidden; }
+body[data-live] .shell { grid-template-columns: 0 minmax(0, 1fr); gap: 0; padding: 13vh 6vw; height: 100vh; height: 100dvh; }
+body[data-live] .side { opacity: 0; visibility: hidden; }
+body[data-live] .work { --pane-x: 6vw; }
+body[data-live] .lamp { transition: transform .25s linear, opacity .25s linear; }
+body[data-urgent] .lamp-ember { opacity: .85; }
+.live { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; container-type: inline-size; padding: var(--s6) var(--s7); }
+.live-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--s3); }
+.live-top > :last-child { justify-self: end; }
+.count { color: var(--ink-2); }
+.clock { font-size: 2.5rem; font-weight: var(--w-thin); line-height: 1; letter-spacing: -.02em; transform-origin: 50% 50%; transition: transform .3s var(--ease); }
+body[data-urgent] .clock { font-weight: 500; transform: scale(1.35); }
+.stage { display: grid; align-content: center; justify-items: center; gap: clamp(12px, 3vh, 32px); }
+.problem { --em: 5; font-size: min(13rem, 27vh, calc(94cqw / var(--em))); font-weight: var(--w-thin); line-height: 1; letter-spacing: -.03em; display: flex; align-items: center; gap: .24em; white-space: nowrap; }
+.problem .op { font-weight: 500; color: var(--accent); letter-spacing: 0; }
+.fr { display: inline-grid; justify-items: center; font-size: .6em; line-height: 1.08; letter-spacing: -.01em; }
+.fr > :first-child { border-bottom: .045em solid currentColor; padding: 0 .1em .05em; min-width: 100%; text-align: center; }
+.fr > :last-child { padding-top: .05em; }
+.answer { width: min(6em, 88cqw); padding: 0 .1em .04em; border: 0; border-bottom: 2px solid rgba(255, 255, 255, .45); border-radius: 0; background: none; text-align: center; font-size: clamp(3rem, min(11vh, 14cqw), 6.5rem); font-weight: var(--w-thin); line-height: 1.1; letter-spacing: -.02em; caret-color: var(--accent); }
+.answer:focus { outline: none; border-bottom-color: var(--accent); }
+.live-foot { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--s4); min-height: 48px; }
+.said { font-size: var(--t-l); display: flex; align-items: center; gap: 10px; }
+.said svg { flex: none; width: 26px; height: 26px; }
+.flash { position: absolute; inset: 0; z-index: 2; border-radius: inherit; opacity: 0; pointer-events: none; }
+.flash.good { background: rgba(79, 166, 122, .30); box-shadow: inset 0 0 0 3px var(--good); }
+.flash.bad { background: rgba(224, 105, 74, .32); box-shadow: inset 0 0 0 6px var(--bad); }
+.options { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s3); width: 100%; }
+.options button { position: relative; min-height: 132px; padding: 30px var(--s2) var(--s3); border-radius: 18px; background: rgba(255, 255, 255, .09); box-shadow: inset 0 1px 0 rgba(226, 251, 250, .3), inset 0 0 0 1px rgba(255, 255, 255, .07); font-size: clamp(1.75rem, 4.2cqw, 3.25rem); font-weight: 400; letter-spacing: -.02em; line-height: 1; }
+.options button:hover { background: rgba(255, 255, 255, .16); }
+.options kbd { position: absolute; left: 12px; top: 12px; letter-spacing: 0; line-height: 1.4; }
+.options .fr { font-size: .8em; }
+.quiz .problem { font-size: min(10.5rem, 22vh, calc(94cqw / var(--em))); }
+.quiz .stage { gap: clamp(20px, 6vh, 56px); }
+dialog { width: min(420px, calc(100vw - 32px)); padding: var(--s5); border: 0; background: none; color: inherit; overflow: visible; }
+dialog.glass-2 { position: fixed; }
+dialog::backdrop { background: rgba(1, 10, 12, .4); }
+dialog p { margin: var(--s2) 0 var(--s5); color: var(--ink-2); }
+dialog .bar { justify-content: flex-end; }
+
+/* ---------- Results ---------- */
+.final { font-size: clamp(8rem, 15vw, 14rem); font-weight: var(--w-thin); line-height: .84; letter-spacing: -.055em; margin-left: -.03em; padding: var(--s5) 0 var(--s3); }
+.verdict { font-size: var(--t-l); }
+.facts { display: grid; grid-template-columns: repeat(4, 1fr); margin: var(--s5) 0; border-block: 1px solid var(--rule); }
+.facts > div { padding: var(--s3) var(--s2) var(--s3) var(--s4); border-left: 1px solid var(--rule); }
+.facts > div:first-child { padding-left: 0; border: 0; }
+.facts dt { font-size: var(--t-s); color: var(--ink-2); }
+.facts dd { font-size: 1.75rem; font-weight: var(--w-thin); letter-spacing: -.02em; line-height: 1.25; }
+.facts small { font-size: var(--t-s); font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
+.duo { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s6); }
+.duo li, .lines li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); padding: var(--s2) 0; border-top: 1px solid var(--rule); }
+.duo h2 { padding-bottom: var(--s2); }
+.pane-head { padding: var(--s6) var(--s6) var(--s3); }
+.pane-head + .scroll { padding-top: 0; }
+.sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: var(--t-l); }
+.sum b { font-weight: 500; }
+.stackbar { display: flex; gap: 2px; height: 10px; margin: var(--s5) 0 var(--s3); }
+.stackbar i { border-radius: 3px; min-width: 3px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px var(--s4); font-size: var(--t-s); color: var(--ink-2); }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; background: var(--c); }
+.meter { display: block; width: 100%; min-width: 60px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .13); }
+.meter i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+
+/* ---------- 80 in 8 intro (#eighty) ---------- */
+.eighty-title { display: flex; align-items: flex-end; gap: .16em; font-size: clamp(8rem, 15vw, 14.5rem); font-weight: var(--w-thin); line-height: .84; letter-spacing: -.055em; padding: var(--s2) 0 var(--s5); }
+.eighty-title span { font-size: .2em; letter-spacing: 0; line-height: 1.1; color: var(--ink-2); }
+
+/* ---------- Dashboard ---------- */
+.dash { height: 100%; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .22) transparent; }
+.dash-head { padding: var(--s6) var(--s6) var(--s5); }
+.kpis { display: grid; grid-template-columns: repeat(8, 1fr); border-block: 1px solid var(--rule); padding: 0 var(--s5); }
+.kpis > div { padding: var(--s4) var(--s2); }
+.kpis dt { font-size: var(--t-s); color: var(--ink-2); }
+.kpis dd { font-size: 2.25rem; font-weight: var(--w-thin); letter-spacing: -.03em; line-height: 1.2; white-space: nowrap; }
+.dash-row { display: grid; grid-template-columns: 3fr 2fr; border-bottom: 1px solid var(--rule); }
+.dash-row.even { grid-template-columns: 1fr 1fr; }
+.dash-row.tables { border: 0; grid-template-columns: 2fr 3fr; }
+.dash-row > section { min-width: 0; padding: var(--s5) var(--s6) var(--s6); }
+.dash-row > section + section { border-left: 1px solid var(--rule); }
+.dash h2 + p { color: var(--ink-2); font-size: var(--t-s); margin-top: 2px; }
+.focus li { padding: var(--s4) 0; border-top: 1px solid var(--rule); display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 var(--s4); }
+.focus ul { margin-top: var(--s4); }
+.focus b { font-size: 2.25rem; font-weight: var(--w-thin); letter-spacing: -.03em; line-height: 1; grid-row: span 2; }
+.focus small { color: var(--ink-2); font-size: var(--t-s); }
+/* Twelve skills as a window: the better the accuracy, the brighter the pane */
+.sill { display: grid; grid-template-columns: auto repeat(3, 1fr); gap: 6px; margin-top: var(--s4); align-items: stretch; }
+.sill .h { font-size: var(--t-s); color: var(--ink-2); align-self: center; padding-right: 6px; }
+.sill .h.top { padding: 0; }
+.sill .p { min-height: 66px; padding: 9px 11px; border-radius: 5px; background: rgba(102, 228, 214, var(--lit)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08), inset 0 1px 0 rgba(226, 251, 250, .25); display: flex; flex-direction: column; justify-content: space-between; line-height: 1.1; }
+.sill .p.on { color: var(--accent-ink); }
+.sill .p b { font-size: 1.4rem; font-weight: 500; letter-spacing: -.02em; }
+.sill .p span { font-size: var(--t-s); }
+.steps { margin-top: var(--s3); }
+
+/* ---------- Charts ---------- */
+.chart { margin-top: var(--s4); min-width: 0; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart text { font: 400 12px var(--font); fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.chart text.val { fill: var(--ink); font-weight: 500; }
+.grid { stroke: rgba(255, 255, 255, .10); }
+.line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.hit rect.zone { fill: transparent; }
+.hit .cross { stroke: rgba(255, 255, 255, .4); opacity: 0; }
+.hit .dot { fill: var(--accent); stroke: #052a30; stroke-width: 2; opacity: 0; }
+.hit .dot.last, .hit:hover .cross, .hit:hover .dot { opacity: 1; }
+.hit:hover .barfill { filter: brightness(1.2); }
+#tip { position: fixed; z-index: 20; left: 0; top: 0; padding: 9px 13px; border-radius: 11px; font-size: var(--t-s); white-space: pre-line; pointer-events: none; }
+
+@media (max-width: 1320px) {
+  .dash-row.tables { grid-template-columns: minmax(0, 1fr); }
+  .dash-row.tables > section + section { border-left: 0; border-top: 1px solid var(--rule); }
+}
+
+/* ---------- Narrower: sidebar becomes a top strip ---------- */
+@media (max-width: 1180px) {
+  :root { --frame: 18px; --gap: 12px; }
+  .shell { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+  .side-in { width: auto; height: auto; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s2) var(--s2) var(--s2) var(--s3); }
+  .nav { display: flex; }
+  .bests { display: none; }
+  .work { --pane-x: var(--frame); }
+  body[data-live] .shell { grid-template: minmax(0, 1fr) / minmax(0, 1fr); padding: 11vh 5vw; }
+  body[data-live] .side { display: none; }
+  .scroll { padding: var(--s5); }
+  .foot { padding-inline: var(--s5); }
+  .pane-head { padding: var(--s5) var(--s5) var(--s3); }
+  .kpis { grid-template-columns: repeat(4, 1fr); }
+  .dash-row > section { padding-inline: var(--s5); }
+  .duo { gap: var(--s5); }
+}
+
+/* ---------- Phone: panes stack, the page scrolls ---------- */
+@media (max-width: 820px) {
+  :root { --frame: 10px; --gap: 10px; --r-pane: 20px; }
+  .shell { height: auto; min-height: 100dvh; }
+  .split, .view, .dash { height: auto; }
+  .split, .dash-row, .dash-row.even, .dash-row.tables { grid-template-columns: minmax(0, 1fr); }
+  .pane + .pane, .dash-row > section + section { border-left: 0; border-top: 1px solid var(--rule); }
+  .scroll, .dash { overflow-y: visible; }
+  .inspector { position: fixed; left: 12px; right: 12px; bottom: 12px; width: auto; max-height: 86dvh; overflow-y: auto; }
+  .window, .lamp-ember { width: 200px; left: -100px; }
+  body[data-live] .shell { padding: 9vh 10px; }
+  body[data-live] .view { height: 100%; }
+  .live { padding: var(--s4); }
+  .options { grid-template-columns: 1fr 1fr; }
+  .options button { min-height: 100px; }
+}
+@media (max-width: 520px) {
+  .brand { display: none; }
+  .nav { flex: 1; justify-content: space-between; }
+  .scroll { padding: var(--s5) var(--s4); }
+  .foot, .pane-head { padding-inline: var(--s4); }
+  .dash-head, .dash-row > section { padding-inline: var(--s4); }
+  .kpis { padding: 0 var(--s2); }
+  .kpis dd { font-size: 1.9rem; }
+  .facts { grid-template-columns: 1fr 1fr; }
+  .facts > div { padding-left: 0; border-left: 0; }
+  .facts > div:nth-child(n+3) { border-top: 1px solid var(--rule); }
+  th, td { padding-inline: 6px; }
+  .duo { grid-template-columns: 1fr; }
+  .sill .p { padding: 8px; }
+  .clock { font-size: 2rem; }
+  .live-top .btn { padding: 0 var(--s3); }
+}
+@media (max-height: 640px) {
+  body[data-live] .shell { padding-block: 16px; }
+  .live { padding-block: var(--s4); }
+  .options button { min-height: 84px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+
+<!-- Backdrop: night, trees, and the lit window that doubles as the timer -->
+<div class="scene" aria-hidden="true">
+  <svg class="trees-far" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice"><path id="treesFar"/></svg>
+  <div class="far-light"></div>
+  <div class="lamp">
+    <div class="halo"></div>
+    <div class="window"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="lamp-ember"></div>
+  </div>
+  <svg class="trees-near" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice"><path id="treesNear"/></svg>
+  <div class="grain"></div>
+</div>
+
+<div class="shell">
+  <aside class="side glass"><div class="side-in" id="side"></div></aside>
+  <main class="work glass" id="work"></main>
+</div>
+<div id="tip" class="glass-2" role="tooltip" hidden></div>
+
+<!-- Shared game logic and sample data; the design is in the style above and the script below. -->
+<script>
+/* Shared, headless logic for the design prototypes: problems, timers, sample data, stats.
+ * No DOM and no styling here. Everything is on window.MMS. */
+(function () {
+  "use strict";
+  const SYM = { addition: "+", subtraction: "−", multiplication: "×", division: "÷" };
+  const OP_LABEL = { addition: "Addition", subtraction: "Subtraction", multiplication: "Multiplication", division: "Division" };
+  const OPS = Object.keys(SYM);
+  const KINDS = ["integer", "decimal", "fraction"];
+  const DURATIONS = [30, 60, 120, 300, 600];
+  const R = (a, b, c, d) => ({ left: { min: a, max: b }, right: { min: c, max: d } });
+  const PRESETS = [
+    { id: "classic", label: "Classic", description: "All four operations", settings: { duration: 120, operations: [...OPS], ranges: { addition: R(2, 100, 2, 100), multiplication: R(2, 12, 2, 100) } } },
+    { id: "warm-up", label: "Warm-up", description: "+ and − up to 20", settings: { duration: 60, operations: ["addition", "subtraction"], ranges: { addition: R(1, 20, 1, 20), multiplication: R(2, 12, 2, 100) } } },
+    { id: "times-tables", label: "Times tables", description: "× and ÷ up to 12", settings: { duration: 60, operations: ["multiplication", "division"], ranges: { addition: R(2, 100, 2, 100), multiplication: R(2, 12, 2, 12) } } },
+    { id: "challenge", label: "Challenge", description: "Bigger numbers, all four", settings: { duration: 120, operations: [...OPS], ranges: { addition: R(10, 999, 10, 999), multiplication: R(2, 25, 10, 100) } } },
+  ];
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  const defaultSettings = () => clone(PRESETS[0].settings);
+  const preset = (id) => PRESETS.find((p) => p.id === id);
+  const categoryLabel = (id) => (preset(id) || { label: id === "all" ? "All combined" : "Custom" }).label;
+
+  /* Which preset the settings match (ignoring duration and unused ranges), else "custom". */
+  function matchPreset(s) {
+    const hit = PRESETS.find((p) => {
+      if (OPS.some((o) => p.settings.operations.includes(o) !== s.operations.includes(o))) return false;
+      return ["addition", "multiplication"].every((g) =>
+        !groupUsed(s.operations, g) || JSON.stringify(p.settings.ranges[g]) === JSON.stringify(s.ranges[g]));
+    });
+    return hit ? hit.id : "custom";
+  }
+  const groupUsed = (ops, g) => g === "addition"
+    ? ops.includes("addition") || ops.includes("subtraction")
+    : ops.includes("multiplication") || ops.includes("division");
+
+  /* Returns an array of error strings; empty means the settings can be played. */
+  function validate(s) {
+    const errors = [];
+    if (!s.operations.length) errors.push("Choose at least one operation.");
+    for (const g of ["addition", "multiplication"]) {
+      if (!groupUsed(s.operations, g)) continue;
+      for (const side of ["left", "right"]) {
+        const { min, max } = s.ranges[g][side];
+        const name = `${OP_LABEL[g]} ${side === "left" ? "first" : "second"} number`;
+        if (!Number.isInteger(min) || !Number.isInteger(max)) errors.push(`${name}: use whole numbers.`);
+        else if (min > max) errors.push(`${name}: minimum is above maximum.`);
+        else if (g === "multiplication" && side === "left" && s.operations.includes("division") && min <= 0 && max >= 0) errors.push(`${name}: leave out 0 when dividing.`);
+      }
+    }
+    return errors;
+  }
+
+  function seeded(seed) {
+    return () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  const int = (rng, a, b) => a + Math.floor(rng() * (b - a + 1));
+  const pick = (rng, list) => list[Math.floor(rng() * list.length)];
+
+  function makeProblem(s, rng = Math.random) {
+    const operation = pick(rng, s.operations);
+    const g = operation === "addition" || operation === "subtraction" ? "addition" : "multiplication";
+    const a = int(rng, s.ranges[g].left.min, s.ranges[g].left.max);
+    const b = int(rng, s.ranges[g].right.min, s.ranges[g].right.max);
+    const [left, right, answer] = { addition: [a, b, a + b], subtraction: [a + b, a, b], multiplication: [a, b, a * b], division: [a * b, a, b] }[operation];
+    return { operation, symbol: SYM[operation], left, right, answer, prompt: `${left} ${SYM[operation]} ${right}` };
+  }
+
+  function summarize(run) {
+    const done = run.logs.filter((l) => l.status !== "unanswered");
+    run.correct = done.filter((l) => l.status === "correct").length;
+    run.attempted = done.length;
+    run.accuracy = done.length ? Math.round((run.correct / done.length) * 100) : 0;
+    run.avgMs = done.length ? Math.round(done.reduce((t, l) => t + l.ms, 0) / done.length) : null;
+    return run;
+  }
+
+  /* ---------- Sprint round ----------
+   * createSprint({ settings, category?, problems?, onTick, onProblem, onFeedback, onEnd })
+   * problems: a fixed list to repeat (missed-problems rounds). Callbacks get:
+   * onTick({ remainingMs, seconds, fraction }) ~10x a second; onProblem(problem, number);
+   * onFeedback({ correct, answer, given }); onEnd(run) after the run is saved to MMS.db. */
+  function createSprint(o) {
+    const total = o.settings.duration * 1000, start = performance.now(), logs = [];
+    let problem, shownAt, over = false, index = 0;
+    const next = () => {
+      const list = o.problems;
+      problem = list && list.length ? list[index % list.length] : makeProblem(o.settings);
+      index++; shownAt = performance.now();
+      o.onProblem && o.onProblem(problem, logs.length + 1);
+    };
+    const tick = () => {
+      const remainingMs = Math.max(0, total - (performance.now() - start));
+      o.onTick && o.onTick({ remainingMs, seconds: Math.ceil(remainingMs / 1000), fraction: remainingMs / total });
+      if (remainingMs <= 0) finish();
+    };
+    const timer = setInterval(tick, 100);
+    function finish() {
+      if (over) return; over = true; clearInterval(timer);
+      logs.push({ problem, given: null, status: "unanswered", ms: performance.now() - shownAt });
+      const run = summarize({ id: "run-" + Date.now(), category: o.category || matchPreset(o.settings), duration: o.settings.duration, settings: clone(o.settings), endedAt: Date.now(), logs });
+      run.previousBest = leaderboard(run.category, run.duration)[0]?.correct ?? null;
+      db.runs.unshift(run);
+      logs.filter((l) => l.status === "incorrect").forEach((l) => addMiss(l.problem, l.given, run.category, run.endedAt));
+      o.onEnd && o.onEnd(run);
+    }
+    setTimeout(() => { if (!over) { next(); tick(); } }, 0);
+    return {
+      /* Returns false (and stays on the problem) when the text is not a whole number. */
+      submit(text) {
+        const clean = String(text).trim().replace("−", "-");
+        if (over || !problem || !/^-?\d+$/.test(clean)) return false;
+        const given = Number(clean), correct = given === problem.answer;
+        logs.push({ problem, given, status: correct ? "correct" : "incorrect", ms: performance.now() - shownAt });
+        o.onFeedback && o.onFeedback({ correct, answer: problem.answer, given });
+        next(); return true;
+      },
+      finish, /* end now and score it (handy for demos) */
+      cancel() { over = true; clearInterval(timer); }, /* leave without saving */
+      get correct() { return logs.filter((l) => l.status === "correct").length; },
+      get answered() { return logs.length; },
+    };
+  }
+
+  /* ---------- 80 in 8 ---------- */
+  const gcd = (a, b) => (b ? gcd(b, a % b) : Math.abs(a));
+  const frac = (n, d) => { const g = gcd(n, d) || 1; if (d < 0) { n = -n; d = -d; } return d / g === 1 ? `${n / g}` : `${n / g}/${d / g}`; };
+  const dec = (n) => String(Number(n.toFixed(4)));
+  const minus = (t) => String(t).replace(/^-/, "−");
+  function makeQuestion(rng = Math.random, kind = pick(rng, KINDS), operation = pick(rng, OPS)) {
+    let l, r, ans; const wrong = new Set();
+    if (kind === "fraction") {
+      const d1 = int(rng, 2, 9), d2 = int(rng, 2, 9), n1 = int(rng, 1, d1 - 1), n2 = int(rng, 1, d2 - 1);
+      const [n, d] = { addition: [n1 * d2 + n2 * d1, d1 * d2], subtraction: [n1 * d2 - n2 * d1, d1 * d2], multiplication: [n1 * n2, d1 * d2], division: [n1 * d2, d1 * n2] }[operation];
+      l = frac(n1, d1); r = frac(n2, d2); ans = frac(n, d);
+      [[n + 1, d], [n1 + n2, d1 + d2], [n, d + 1], [n - 1, d], [n + 2, d], [n + 3, d], [n + 4, d]].forEach(([a, b]) => wrong.add(frac(a, b)));
+    } else {
+      const s = kind === "decimal" ? 10 : 1, mul = operation === "multiplication" || operation === "division";
+      let a = mul ? int(rng, 3, 25) : int(rng, 12, 480), b = mul ? int(rng, 3, 40) : int(rng, 12, 480), v;
+      if (operation === "addition") { v = (a + b) / s; l = dec(a / s); r = dec(b / s); }
+      if (operation === "subtraction") { v = (a - b) / s; l = dec(a / s); r = dec(b / s); }
+      if (operation === "multiplication") { v = (a * b) / s; l = dec(a / s); r = dec(b); }
+      if (operation === "division") { v = b / s; l = dec((a * b) / s); r = dec(a); }
+      ans = dec(v);
+      [10, -10, 1, -1, 2, -2, 20].forEach((x) => wrong.add(dec(v + x / s)));
+    }
+    wrong.delete(ans);
+    const options = [...wrong].sort(() => rng() - 0.5).slice(0, 3); options.splice(int(rng, 0, 3), 0, ans);
+    return { skill: `${kind}-${operation}`, kind, operation, prompt: `${minus(l)} ${SYM[operation]} ${minus(r)}`, options: options.map(minus), correctIndex: options.indexOf(ans), answer: minus(ans) };
+  }
+  const skillLabel = (id) => { const [k, op] = id.split("-"); return `${k[0].toUpperCase() + k.slice(1)} ${OP_LABEL[op].toLowerCase()}`; };
+  const SKILLS = KINDS.flatMap((k) => OPS.map((o) => `${k}-${o}`));
+
+  function summarizeAttempt(a) {
+    const n = (s) => a.answers.filter((x) => x.status === s).length;
+    a.correct = n("correct"); a.wrong = n("wrong"); a.skipped = n("skipped"); a.unreached = n("unreached");
+    a.answered = a.correct + a.wrong; a.score = a.correct - a.wrong * a.penalty;
+    a.accuracy = a.answered ? Math.round((a.correct / a.answered) * 100) : 0;
+    const t = a.answers.filter((x) => x.status === "correct" || x.status === "wrong");
+    a.avgMs = t.length ? Math.round(t.reduce((s, x) => s + x.ms, 0) / t.length) : null;
+    return a;
+  }
+  /* createQuiz({ penalty: 1|2, allowSkip, onTick, onQuestion(question, number), onFeedback({correct, correctIndex}), onEnd(attempt) }) */
+  function createQuiz(o) {
+    const total = 480000, start = performance.now(), questions = Array.from({ length: 80 }, () => makeQuestion()), answers = [];
+    let shownAt = start, over = false;
+    const show = () => { shownAt = performance.now(); answers.length < 80 ? o.onQuestion && o.onQuestion(questions[answers.length], answers.length + 1) : finish(); };
+    const tick = () => { const remainingMs = Math.max(0, total - (performance.now() - start)); o.onTick && o.onTick({ remainingMs, seconds: Math.ceil(remainingMs / 1000), fraction: remainingMs / total }); if (!remainingMs) finish(); };
+    const timer = setInterval(tick, 100);
+    function finish() {
+      if (over) return; over = true; clearInterval(timer);
+      while (answers.length < 80) answers.push({ question: questions[answers.length], chosen: null, status: "unreached", ms: null });
+      const attempt = summarizeAttempt({ id: "att-" + Date.now(), endedAt: Date.now(), penalty: o.penalty || 1, allowSkip: !!o.allowSkip, answers });
+      db.attempts.unshift(attempt); o.onEnd && o.onEnd(attempt);
+    }
+    setTimeout(() => { if (!over) { show(); tick(); } }, 0);
+    return {
+      answer(i) {
+        if (over || i < 0 || i > 3) return; const q = questions[answers.length], correct = i === q.correctIndex;
+        answers.push({ question: q, chosen: i, status: correct ? "correct" : "wrong", ms: performance.now() - shownAt });
+        o.onFeedback && o.onFeedback({ correct, correctIndex: q.correctIndex }); show();
+      },
+      skip() { if (over || !o.allowSkip) return; answers.push({ question: questions[answers.length], chosen: null, status: "skipped", ms: performance.now() - shownAt }); show(); },
+      finish, cancel() { over = true; clearInterval(timer); },
+      get answered() { return answers.length; },
+    };
+  }
+
+  /* ---------- Sample data (in memory; resets on reload) ---------- */
+  const db = { runs: [], missed: [], attempts: [] };
+  function addMiss(problem, given, category, at) {
+    const hit = db.missed.find((m) => m.problem.prompt === problem.prompt && m.category === category);
+    if (hit) { hit.times++; if (at >= hit.lastAt) { hit.lastAt = at; hit.given = given; } }
+    else db.missed.push({ problem, given, category, times: 1, lastAt: at });
+  }
+  (function seed() {
+    const rng = seeded(8), day = 864e5, now = Date.now();
+    const plan = [["classic", 120, 14, 38], ["warm-up", 60, 7, 34], ["times-tables", 60, 8, 29], ["challenge", 120, 6, 15], ["classic", 60, 4, 19]];
+    for (const [category, duration, count, base] of plan) for (let i = 0; i < count; i++) {
+      const settings = { ...clone(preset(category).settings), duration }, logs = [];
+      const n = Math.round(base + (count - i) * 0.9 + rng() * 7), avg = (duration * 1000) / (n + 1);
+      for (let k = 0; k < n; k++) {
+        const problem = makeProblem(settings, rng), bad = rng() < 0.06;
+        logs.push({ problem, given: bad ? problem.answer + pick(rng, [-10, -2, -1, 1, 2, 10]) : problem.answer, status: bad ? "incorrect" : "correct", ms: Math.round(avg * (0.5 + rng())) });
+      }
+      logs.push({ problem: makeProblem(settings, rng), given: null, status: "unanswered", ms: 900 });
+      const run = summarize({ id: `seed-${category}-${duration}-${i}`, category, duration, settings, endedAt: Math.round(now - (i * 1.7 + rng()) * day), logs });
+      db.runs.push(run);
+      logs.filter((l) => l.status === "incorrect").forEach((l) => addMiss(l.problem, l.given, category, run.endedAt));
+    }
+    db.runs.sort((a, b) => b.endedAt - a.endedAt);
+    const base = { integer: 0.95, decimal: 0.86, fraction: 0.74 }, cost = { addition: 0, subtraction: 0.03, multiplication: 0.05, division: 0.1 };
+    for (let i = 0; i < 16; i++) {
+      const reached = Math.min(80, Math.round(74 - i * 1.5 + rng() * 8)), answers = [], pace = 470000 / reached;
+      for (let k = 0; k < 80; k++) {
+        const q = makeQuestion(rng);
+        if (k >= reached) { answers.push({ question: q, chosen: null, status: "unreached", ms: null }); continue; }
+        const ms = Math.round(pace * (0.5 + rng()) * (q.kind === "fraction" ? 1.25 : q.kind === "integer" ? 0.8 : 1));
+        if (rng() < 0.03) { answers.push({ question: q, chosen: null, status: "skipped", ms }); continue; }
+        const ok = rng() < base[q.kind] - cost[q.operation] - i * 0.006;
+        answers.push({ question: q, chosen: ok ? q.correctIndex : (q.correctIndex + int(rng, 1, 3)) % 4, status: ok ? "correct" : "wrong", ms });
+      }
+      db.attempts.push(summarizeAttempt({ id: `seed-att-${i}`, endedAt: Math.round(now - (i * 1.4 + rng()) * day), penalty: 1, allowSkip: true, answers }));
+    }
+  })();
+
+  /* ---------- Queries ---------- */
+  /* Runs of one category and length, best first. */
+  function leaderboard(category, duration) { return db.runs.filter((r) => r.category === category && r.duration === duration).sort((a, b) => b.correct - a.correct || b.accuracy - a.accuracy || a.endedAt - b.endedAt); }
+  /* Same runs, oldest first: for a score trend. */
+  const trend = (category, duration) => leaderboard(category, duration).sort((a, b) => a.endedAt - b.endedAt);
+  /* section: "all" or a category id. Most-missed first. */
+  const missed = (section = "all") => db.missed.filter((m) => section === "all" || m.category === section).sort((a, b) => b.times - a.times || b.lastAt - a.lastAt);
+  const slowest = (run, n = 3) => run.logs.filter((l) => l.status === "correct").sort((a, b) => b.ms - a.ms).slice(0, n);
+  function group(answers, keyOf) {
+    const map = {};
+    for (const a of answers) { if (a.status !== "correct" && a.status !== "wrong") continue; const k = keyOf(a), g = (map[k] ||= { key: k, answered: 0, correct: 0, ms: 0 }); g.answered++; g.ms += a.ms; if (a.status === "correct") g.correct++; }
+    return Object.values(map).map((g) => ({ ...g, accuracy: Math.round((g.correct / g.answered) * 100), avgMs: Math.round(g.ms / g.answered) }));
+  }
+  /* One attempt's skills, in SKILLS order. */
+  const skillsOf = (answers) => group(answers, (a) => a.question.skill).sort((a, b) => SKILLS.indexOf(a.key) - SKILLS.indexOf(b.key)).map((g) => ({ ...g, label: skillLabel(g.key) }));
+  /* Everything the dashboard shows. limit: 10, 30 or null for all attempts. */
+  function dashboard(limit = null) {
+    const list = limit ? db.attempts.slice(0, limit) : [...db.attempts], all = list.flatMap((a) => a.answers);
+    const mean = (xs) => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
+    const days = new Set(db.attempts.map((a) => new Date(a.endedAt).toDateString())); let streak = 0, d = new Date();
+    if (!days.has(d.toDateString())) d.setDate(d.getDate() - 1);
+    while (days.has(d.toDateString())) { streak++; d.setDate(d.getDate() - 1); }
+    const timed = all.filter((a) => a.status === "correct" || a.status === "wrong"), right = timed.filter((a) => a.status === "correct").length;
+    const skills = skillsOf(all);
+    return {
+      attempts: list, chronological: [...list].reverse(), /* each has score, correct, wrong, skipped, unreached */
+      kpis: { best: list.length ? Math.max(...list.map((a) => a.score)) : 0, latest: list[0]?.score ?? 0, average: Math.round(mean(list.map((a) => a.score))), accuracy: timed.length ? Math.round((right / timed.length) * 100) : 0, avgAnswered: Math.round(mean(list.map((a) => a.answered))), avgMs: Math.round(mean(timed.map((a) => a.ms))), attempts: list.length, streak },
+      skills, byOperation: group(all, (a) => a.question.operation), byKind: group(all, (a) => a.question.kind),
+      focus: [...skills].sort((a, b) => a.accuracy - b.accuracy).slice(0, 3),
+      pace: Array.from({ length: 8 }, (_, i) => { const t = list.flatMap((a) => a.answers.slice(i * 10, i * 10 + 10)).filter((a) => a.status === "correct" || a.status === "wrong"); return { label: `${i * 10 + 1}–${i * 10 + 10}`, avgMs: Math.round(mean(t.map((a) => a.ms))), accuracy: t.length ? Math.round((t.filter((a) => a.status === "correct").length / t.length) * 100) : 0 }; }),
+      timeBuckets: [[0, 2], [2, 4], [4, 6], [6, 8], [8, 10], [10, 15], [15, 999]].map(([a, b]) => ({ label: b === 999 ? "15s+" : `${a}–${b}s`, count: timed.filter((x) => x.ms >= a * 1000 && x.ms < b * 1000).length })),
+      recentMisses: list.flatMap((a) => a.answers.filter((x) => x.status === "wrong").map((x) => ({ prompt: x.question.prompt, given: x.question.options[x.chosen], answer: x.question.answer, skill: skillLabel(x.question.skill), ms: x.ms, at: a.endedAt }))).slice(0, 8),
+    };
+  }
+  const fmt = {
+    clock: (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`,
+    secs: (ms) => ms == null ? "—" : `${(ms / 1000).toFixed(1)}s`,
+    duration: (d) => d < 60 ? `${d} sec` : `${d / 60} min`,
+    durationShort: (d) => d < 60 ? `${d}s` : `${d / 60}m`,
+    date: (t) => new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+    score: (n) => String(n).replace("-", "−"),
+  };
+  window.MMS = { OPS, SYM, OP_LABEL, KINDS, SKILLS, DURATIONS, PRESETS, defaultSettings, preset, categoryLabel, matchPreset, groupUsed, validate, clone, makeProblem, makeQuestion, createSprint, createQuiz, db, leaderboard, trend, missed, slowest, skillsOf, skillLabel, dashboard, fmt };
+})();
+</script>
+<script>
+"use strict";
+const { fmt } = MMS;
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const work = $("#work");
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const REST_X = 18.5; // where the lit window sits, in vw, when no round is on
+
+/* ---------- State ---------- */
+const state = {
+  settings: MMS.defaultSettings(),
+  practice: false,
+  records: "scores",                       // right-hand pane: "scores" or "missed"
+  board: { category: "classic", duration: 120 },
+  missed: { section: "all", duration: 60 },
+  quiz: { penalty: 1, allowSkip: false },
+  range: 10,                               // dashboard: 10, 30 or 0 for all
+  next: null,                              // round to start on #play
+  run: null, runFilter: "all",
+  attempt: null, attemptFilter: "all",
+};
+let game = null;                           // the live sprint or quiz, if any
+let endedAt = 0;
+
+/* ---------- Small helpers ---------- */
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+const num = (v) => esc(String(v).replace(/-/g, "−"));
+const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+const dateTime = (t) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const nameOf = (category) => category === "missed" ? "Missed problems" : MMS.categoryLabel(category);
+const seg = (act, label, options, value, cls = "") => `<div class="seg ${cls}" role="group" aria-label="${label}">${options.map(([v, text]) =>
+  `<button data-act="${act}" data-v="${v}" aria-pressed="${String(v) === String(value)}">${text}</button>`).join("")}</div>`;
+const select = (id, label, options, value) => `<label><span class="sr">${label}</span><select id="${id}">${options.map(([v, text]) =>
+  `<option value="${v}"${v === value ? " selected" : ""}>${text}</option>`).join("")}</select></label>`;
+const lengths = MMS.DURATIONS.map((d) => [d, fmt.durationShort(d)]);
+const press = (act, value) => $$(`[data-act="${act}"]`).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === String(value))));
+
+/* A number or fraction for the big displays: "3/4" is drawn stacked. */
+function figure(text) {
+  const [top, bottom] = String(text).split("/");
+  return bottom ? `<span class="fr"><span>${num(top)}</span><span>${num(bottom)}</span></span>` : `<span>${num(text)}</span>`;
+}
+/* Draws a prompt and tells CSS how many ems wide it is, so it always fits. */
+function showProblem(el, prompt) {
+  const [left, op, right] = prompt.split(" ");
+  const wide = (t) => t.includes("/") ? Math.max(...t.split("/").map((x) => x.length)) * .38 + .15 : t.length * .62;
+  el.style.setProperty("--em", (wide(left) + wide(right) + 1.25).toFixed(2));
+  el.innerHTML = `<span class="sr">${num(prompt)}</span>` + [figure(left), `<span class="op">${esc(op)}</span>`, figure(right)].map((h) => h.replace("<span", '<span aria-hidden="true"')).join("");
+}
+
+/* ---------- Backdrop ---------- */
+(function plant() {
+  let s = 41; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const fir = (x, base, h, w) => {
+    const tiers = 7; let right = "", left = "";
+    for (let i = 1; i <= tiers; i++) {
+      const y = base - h + (h * i) / tiers, r = (w / 2) * (i / tiers);
+      right += `L${(x + r * (.85 + rnd() * .3)).toFixed()} ${y.toFixed()}L${(x + r * .5).toFixed()} ${(y - 5).toFixed()}`;
+      left = `L${(x - r * .5).toFixed()} ${(y - 5).toFixed()}L${(x - r * (.85 + rnd() * .3)).toFixed()} ${y.toFixed()}` + left;
+    }
+    return `M${x} ${base - h}${right}${left}Z`;
+  };
+  let far = "M0 640H1440V900H0Z", near = "M0 838Q360 800 720 836T1440 818V900H0Z";
+  for (let x = -20; x < 1480; x += 46) far += fir(Math.round(x + rnd() * 30), 700, 230 + rnd() * 260, 120 + rnd() * 60);
+  for (const [x, h, w] of [[40, 560, 230], [470, 330, 170], [655, 250, 130], [1010, 300, 160], [1215, 470, 220], [1400, 700, 270]]) near += fir(x, 860, h, w);
+  // Bare trunks and branches across the window's path
+  for (const [x, w, lean] of [[338, 13, 26], [820, 16, -30], [1100, 9, 18]]) near += `M${x} 900L${x + lean} -40H${x + lean + w * .6}L${x + w} 900ZM${x + lean * .6} 330L${x + 120} 190L${x + lean * .6 + 4} 350ZM${x + lean * .4 + 4} 520L${x - 100} 400L${x + lean * .4} 536Z`;
+  $("#treesFar").setAttribute("d", far); $("#treesNear").setAttribute("d", near);
+})();
+
+/* fraction 1 = round just started, 0 = time is up; null = back to rest */
+function setLight(fraction) {
+  const root = document.documentElement.style, f = fraction ?? 1;
+  root.setProperty("--light-x", (still.matches ? REST_X : REST_X + (1 - f) * 65).toFixed(2) + "vw");
+  root.setProperty("--light-level", (.32 + .68 * f).toFixed(3));
+}
+
+/* ---------- Sidebar ---------- */
+const NAV = [["sprint", "Sprint"], ["eighty", "80 in 8"], ["dashboard", "Dashboard"]];
+const SECTION = { play: "sprint", results: "sprint", quiz: "eighty", "quiz-results": "eighty" };
+function drawSide(route) {
+  const here = SECTION[route] || route, seen = {};
+  for (const r of MMS.db.runs) if (r.category !== "missed") seen[r.category + "|" + r.duration] = [r.category, r.duration];
+  const bests = Object.values(seen).slice(0, 7).map(([c, d]) => ({ c, d, top: MMS.leaderboard(c, d)[0] }));
+  $("#side").innerHTML = `
+    <p class="brand">Arithmetic Sprint</p>
+    <nav class="nav" aria-label="Main">${NAV.map(([id, text]) => `<a href="#${id}"${id === here ? ' aria-current="page"' : ""}>${text}</a>`).join("")}</nav>
+    <section class="bests"><h2>Best scores</h2>${bests.map((b) => `
+      <button data-act="best" data-c="${b.c}" data-d="${b.d}"><span>${nameOf(b.c)}<small>${fmt.duration(b.d)}</small></span><b>${b.top.correct}</b></button>`).join("")}
+    </section>`;
+}
+
+/* ============================================================
+   Setup
+   ============================================================ */
+const rangeText = (group) => {
+  const r = state.settings.ranges[group], side = (x) => [x.min, x.max].map((v) => Number.isInteger(v) ? num(v) : "?").join(" to ");
+  return `${side(r.left)}, ${side(r.right)}`;
+};
+function viewSprint() {
+  const s = state.settings;
+  const rangeInput = (group, side, end) => `<input type="number" step="1" id="r-${group}-${side}-${end}" data-range="${group}.${side}.${end}" value="${Number.isInteger(s.ranges[group][side][end]) ? s.ranges[group][side][end] : ""}" aria-label="${side === "left" ? "First" : "Second"} number, ${end === "min" ? "minimum" : "maximum"}">`;
+  const rangeSet = (group, title, note) => `<fieldset data-group="${group}"><legend>${title}</legend><p class="small dim">${note}</p>${[["left", "First number"], ["right", "Second number"]].map(([side, text]) =>
+    `<div class="range"><span>${text}</span>${rangeInput(group, side, "min")}<span class="dim">to</span>${rangeInput(group, side, "max")}</div>`).join("")}</fieldset>`;
+  work.innerHTML = `<div class="view split">
+    <section class="pane" aria-label="Round setup">
+      <div class="scroll setup">
+        <div>
+          <h1 class="sr" tabindex="-1">Sprint setup</h1>
+          <p id="setName" class="dim"></p>
+          <p class="dial" id="dial"></p>
+        </div>
+        ${seg("length", "Round length", lengths, s.duration, "wide")}
+        <div class="presets" role="group" aria-label="Presets">${MMS.PRESETS.map((p) => `<button data-act="preset" data-v="${p.id}"><b>${p.label}</b><span>${p.description}</span></button>`).join("")}</div>
+        <div class="ops" role="group" aria-label="Operations">${MMS.OPS.map((o) => `<button data-act="op" data-v="${o}"><i aria-hidden="true">${MMS.SYM[o]}</i>${{ addition: "Add", subtraction: "Subtract", multiplication: "Multiply", division: "Divide" }[o]}</button>`).join("")}</div>
+        <div>
+          <div class="row"><div><h3>Number ranges</h3><p id="rangeLine"></p></div><button class="btn" id="rangeBtn" data-act="ranges" aria-expanded="false" aria-controls="inspector">Edit</button></div>
+          <div class="row"><div><h3 id="practiceName">Practice mode</h3><p>Shows the right answer after each miss</p></div><button class="switch" role="switch" data-act="practice" aria-checked="${state.practice}" aria-labelledby="practiceName"><i></i></button></div>
+        </div>
+      </div>
+      <div class="foot"><div class="errors" id="errors" role="status"></div><button class="btn main big" data-act="start">Start</button></div>
+    </section>
+    <section class="pane" aria-label="Records"><div class="scroll records" id="records"></div></section>
+  </div>
+  <div class="inspector glass-2" id="inspector" role="dialog" aria-label="Number ranges" hidden>
+    <div class="bar"><h2>Number ranges</h2><button class="link" data-act="ranges">Done</button></div>
+    ${rangeSet("addition", "Add and subtract", "Subtraction runs the same sums backwards.")}
+    ${rangeSet("multiplication", "Multiply and divide", "Division runs the same products backwards.")}
+  </div>`;
+  syncSetup(); drawRecords();
+}
+/* Refreshes the setup pane in place, so focus and typing are never lost. */
+function syncSetup() {
+  const s = state.settings, match = MMS.matchPreset(s), errors = MMS.validate(s);
+  $("#setName").textContent = match === "custom" ? "Custom settings" : MMS.categoryLabel(match);
+  $("#dial").textContent = fmt.clock(s.duration);
+  press("length", s.duration); press("preset", match);
+  $$('[data-act="op"]').forEach((b) => b.setAttribute("aria-pressed", String(s.operations.includes(b.dataset.v))));
+  $("#rangeLine").innerHTML = [["addition", "+ −"], ["multiplication", "× ÷"]].filter(([g]) => MMS.groupUsed(s.operations, g)).map(([g, sym]) => `${sym}&ensp;${rangeText(g)}`).join("<br>") || "None in use";
+  $$("[data-group]").forEach((f) => { f.disabled = !MMS.groupUsed(s.operations, f.dataset.group); });
+  $$("[data-range]").forEach((input) => {
+    const [g, side] = input.dataset.range.split("."), r = s.ranges[g][side];
+    const zero = g === "multiplication" && side === "left" && s.operations.includes("division") && r.min <= 0 && r.max >= 0;
+    input.setAttribute("aria-invalid", String(!input.matches(":disabled") && (!Number.isInteger(r.min) || !Number.isInteger(r.max) || r.min > r.max || zero)));
+  });
+  $("#errors").innerHTML = errors.map((e) => `<p>${esc(e)}</p>`).join("");
+}
+function fillRanges() {
+  $$("[data-range]").forEach((i) => { const [g, side, end] = i.dataset.range.split("."), v = state.settings.ranges[g][side][end]; i.value = Number.isInteger(v) ? v : ""; });
+}
+function toggleInspector(open = $("#inspector").hidden) {
+  $("#inspector").hidden = !open;
+  $("#rangeBtn").setAttribute("aria-expanded", String(open));
+  if (open) ($("#inspector fieldset:not(:disabled) input") || $("#inspector .link")).focus(); else $("#rangeBtn").focus();
+}
+/* The leaderboard follows the setup, so it shows the scores you are about to play against. */
+function followSetup() {
+  state.board = { category: MMS.matchPreset(state.settings), duration: state.settings.duration };
+  if (state.records === "scores") drawRecords();
+}
+
+const categories = [...MMS.PRESETS.map((p) => [p.id, p.label]), ["custom", "Custom"]];
+function drawRecords() {
+  const head = `<div class="bar">${seg("records", "Records", [["scores", "Leaderboard"], ["missed", "Missed problems"]], state.records)}</div>`;
+  $("#records").innerHTML = head + (state.records === "scores" ? scoresHtml() : missedHtml());
+  drawCharts();
+}
+function scoresHtml() {
+  const { category, duration } = state.board, rows = MMS.leaderboard(category, duration);
+  return `<div class="filters">${select("boardCategory", "Category", categories, category)}${seg("boardLength", "Leaderboard length", lengths, duration)}</div>
+    ${rows.length ? `
+    <section><h2>Score trend</h2><div class="chart" data-chart="trend"></div></section>
+    <div class="tbl"><table><thead><tr><th class="l">Rank</th><th>Score</th><th>Accuracy</th><th>Attempted</th><th>Date</th><th><span class="sr">Log</span></th></tr></thead><tbody>
+    ${rows.map((r, i) => `<tr><td class="l">${i + 1}</td><td class="score">${r.correct}</td><td>${r.accuracy}%</td><td>${r.attempted}</td><td>${fmt.date(r.endedAt)}</td><td><button class="link" data-act="log" data-id="${r.id}" aria-label="View log, rank ${i + 1}">View log</button></td></tr>`).join("")}
+    </tbody></table></div>` : `<p class="empty">No ${esc(nameOf(category).toLowerCase())} rounds of ${fmt.duration(duration)} yet.</p>`}`;
+}
+function missedHtml() {
+  const { section, duration } = state.missed, rows = MMS.missed(section);
+  return `<div class="filters">${select("missedSection", "Section", [["all", "All sections"], ...categories, ["missed", "Missed rounds"]].filter(([id]) => id !== "missed" || MMS.missed("missed").length), section)}${seg("missedLength", "Round length", lengths, duration)}</div>
+    ${rows.length ? `<div class="bar"><p>${plural(rows.length, "problem")}</p><button class="btn main" data-act="playMissed">Play missed</button></div>
+    <div class="tbl"><table><thead><tr><th class="l">Problem</th><th>You said</th><th>Answer</th><th>Missed</th><th class="l">Section</th></tr></thead><tbody>
+    ${rows.map((m) => `<tr><td class="l">${num(m.problem.prompt)}</td><td>${num(m.given)}</td><td>${num(m.problem.answer)}</td><td>${m.times === 1 ? "Once" : m.times + " times"}</td><td class="l dim">${nameOf(m.category)}</td></tr>`).join("")}
+    </tbody></table></div>` : `<p class="empty">Nothing missed in this section.</p>`}`;
+}
+
+/* ============================================================
+   Live round
+   ============================================================ */
+const ICON = {
+  good: '<svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="13" fill="#4fa67a"/><path d="M7.5 13.5l3.8 3.8 7.4-8" fill="none" stroke="#08130c" stroke-width="2.6"/></svg>',
+  bad: '<svg viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" rx="6" fill="#e0694a"/><path d="M8 8l10 10M18 8L8 18" stroke="#1a0905" stroke-width="2.6"/></svg>',
+};
+function feedback(correct, text) {
+  const flash = $("#flash");
+  flash.className = "flash " + (correct ? "good" : "bad");
+  flash.getAnimations().forEach((a) => a.cancel());
+  flash.animate([{ opacity: 1 }, { opacity: 0 }], { duration: correct ? 260 : 480, easing: "ease-out" });
+  $("#said").innerHTML = ICON[correct ? "good" : "bad"] + `<span>${text}</span>`;
+}
+let wasUrgent = false;
+function onTick(t) {
+  $("#clock").textContent = fmt.clock(t.seconds);
+  setLight(t.fraction);
+  const urgent = t.seconds <= 10;
+  if (urgent !== wasUrgent) {
+    wasUrgent = urgent;
+    document.body.toggleAttribute("data-urgent", urgent);
+    if (urgent) $("#alert").textContent = "10 seconds left";
+  }
+}
+const liveTop = (count, act, end) => `<div class="live-top"><p class="count" id="count">${count}</p><p class="clock" id="clock" role="timer" aria-label="Time left">&nbsp;</p><button class="btn" data-act="${act}">${end}</button></div>`;
+
+function viewPlay() {
+  const cfg = state.next || { settings: MMS.defaultSettings() };
+  state.next = cfg;
+  const negatives = cfg.problems ? cfg.problems.some((p) => p.answer < 0) : ["addition", "multiplication"].some((g) => ["left", "right"].some((s) => cfg.settings.ranges[g][s].min < 0));
+  work.innerHTML = `<div class="view live"><h1 class="sr">Sprint round</h1>
+    ${liveTop("0 answered", "endRound", "End round")}
+    <form class="stage" id="answerForm" autocomplete="off">
+      <p class="problem" id="problem" aria-live="polite"></p>
+      <label class="sr" for="answer">Answer</label><input class="answer" id="answer" inputmode="${negatives ? "text" : "numeric"}" maxlength="12" autocomplete="off" autofocus>
+    </form>
+    <div class="live-foot"><p class="said" id="said" role="status"></p><button class="btn" data-act="submit"><kbd>Esc</kbd>&ensp;Submit</button></div>
+    <p class="sr" id="alert" role="alert"></p></div><div class="flash" id="flash"></div>`;
+  const input = $("#answer");
+  game = MMS.createSprint({
+    settings: cfg.settings, category: cfg.category, problems: cfg.problems, onTick,
+    onProblem(p, n) { showProblem($("#problem"), p.prompt); input.value = ""; $("#count").textContent = `${n - 1} answered`; },
+    onFeedback({ correct, answer }) { feedback(correct, correct ? "Right" : state.practice ? `Missed. ${$("#problem .sr").textContent} = ${num(answer)}` : "Missed"); },
+    onEnd(run) {
+      run.problems = cfg.problems;
+      if (run.category === "missed") foldMisses();
+      game = null; endedAt = Date.now(); state.run = run; state.runFilter = "all";
+      go("results");
+    },
+  });
+  $("#answerForm").addEventListener("submit", (e) => { e.preventDefault(); submitAnswer(); });
+  input.focus();
+}
+/* Misses made while replaying missed problems count towards the original entry. */
+function foldMisses() {
+  const list = MMS.db.missed;
+  for (const m of list.filter((x) => x.category === "missed")) {
+    const home = list.find((x) => x !== m && x.problem.prompt === m.problem.prompt);
+    if (home) { home.times += m.times; home.given = m.given; home.lastAt = m.lastAt; list.splice(list.indexOf(m), 1); }
+  }
+}
+function submitAnswer() {
+  const input = $("#answer");
+  if (game && !game.submit(input.value)) $("#said").textContent = "Type a whole number";
+  input.focus();
+}
+
+/* ============================================================
+   Sprint results
+   ============================================================ */
+const logFilter = (act, value, extra = []) => seg(act, "Filter the log", [["all", "All"], ["mistakes", "Mistakes"], ...extra], value);
+const STATUS = { correct: ["", "Right"], incorrect: ["wrong", "Missed"], wrong: ["wrong", "Wrong"], skipped: ["none", "Skipped"], unanswered: ["none", "Not answered"], unreached: ["none", "Not reached"] };
+const mark = (status) => `<span class="mark ${STATUS[status][0]}">${STATUS[status][1]}</span>`;
+
+function viewResults() {
+  const run = state.run || MMS.db.runs[0]; state.run = run;
+  const board = MMS.leaderboard(run.category, run.duration), rank = board.indexOf(run) + 1;
+  const earlier = board.filter((r) => r !== run && r.endedAt < run.endedAt), best = earlier.length ? earlier[0].correct : null;
+  const gap = run.correct - best, replay = run.category === "missed";
+  const verdict = replay ? "Missed problems, replayed." : best == null ? "First round at these settings." : gap > 0 ? `A new best, ${gap} above ${best}.` : gap === 0 ? `Level with your previous best of ${best}.` : `${-gap} below your previous best of ${best}.`;
+  const missed = run.logs.filter((l) => l.status === "incorrect"), slow = MMS.slowest(run, 4);
+  work.innerHTML = `<div class="view split">
+    <section class="pane" aria-label="Score"><div class="scroll">
+      <h1 tabindex="-1">${nameOf(run.category)}, ${fmt.duration(run.duration)}</h1><p class="dim">${dateTime(run.endedAt)}</p>
+      <p class="final"><span class="sr">Score </span>${run.correct}</p>
+      <p class="verdict">${verdict}</p>
+      <dl class="facts"><div><dt>Rank</dt><dd>${replay ? "—" : `${rank} <small>of ${board.length}</small>`}</dd></div><div><dt>Attempted</dt><dd>${run.attempted}</dd></div><div><dt>Accuracy</dt><dd>${run.accuracy}%</dd></div><div><dt>Average time</dt><dd>${fmt.secs(run.avgMs)}</dd></div></dl>
+      <div class="duo">
+        <section><h2>Missed</h2>${missed.length ? `<ul>${missed.slice(0, 6).map((l) => `<li><span>${num(l.problem.prompt)} = ${num(l.problem.answer)}</span><span class="dim">said ${num(l.given)}</span></li>`).join("")}</ul>${missed.length > 6 ? `<p class="small dim">${missed.length - 6} more in the log</p>` : ""}` : `<p class="dim">None missed.</p>`}</section>
+        <section><h2>Slowest</h2>${slow.length ? `<ul>${slow.map((l) => `<li><span>${num(l.problem.prompt)} = ${num(l.problem.answer)}</span><span class="dim">${fmt.secs(l.ms)}</span></li>`).join("")}</ul>` : `<p class="dim">No right answers to time.</p>`}</section>
+      </div>
+    </div><div class="foot bar"><button class="btn main" id="again" data-act="again">Play again</button><button class="btn" data-act="change">Change settings</button></div></section>
+    <section class="pane" aria-label="Problem log">
+      <div class="pane-head bar"><h2>Problem log</h2>${logFilter("runFilter", state.runFilter)}</div>
+      <div class="scroll" id="runLog"></div>
+    </section></div>`;
+  drawRunLog();
+}
+function drawRunLog() {
+  const rows = state.run.logs.map((l, i) => ({ ...l, n: i + 1 })).filter((l) => state.runFilter === "all" || l.status === "incorrect");
+  $("#runLog").innerHTML = rows.length ? `<div class="tbl"><table><thead><tr><th class="l">No.</th><th class="l">Problem</th><th>You said</th><th>Answer</th><th>Time</th><th class="l">Result</th></tr></thead><tbody>
+    ${rows.map((l) => `<tr><td class="l dim">${l.n}</td><td class="l">${num(l.problem.prompt)}</td><td>${l.given == null ? "—" : num(l.given)}</td><td>${num(l.problem.answer)}</td><td>${fmt.secs(l.ms)}</td><td class="l">${mark(l.status)}</td></tr>`).join("")}
+    </tbody></table></div>` : `<p class="empty">No mistakes in this round.</p>`;
+}
+
+/* ============================================================
+   80 in 8
+   ============================================================ */
+function viewEighty() {
+  const list = MMS.db.attempts, k = MMS.dashboard(null).kpis;
+  work.innerHTML = `<div class="view split">
+    <section class="pane" aria-label="Quiz setup"><div class="scroll">
+      <h1 class="sr" tabindex="-1">80 in 8</h1>
+      <p class="eighty-title" aria-hidden="true">80<span>questions in<br>8 minutes</span></p>
+      <p>Whole numbers, decimals and fractions. Four options each, and no going back.</p>
+      <div style="margin-top:var(--s5)">
+        <div class="row"><div><h3>Wrong answer</h3><p>Points taken off for each one</p></div>${seg("penalty", "Points off for a wrong answer", [[1, "−1"], [2, "−2"]], state.quiz.penalty)}</div>
+        <div class="row"><div><h3 id="skipName">Allow skipping</h3><p>A skip scores 0. Press S to skip</p></div><button class="switch" role="switch" data-act="allowSkip" aria-checked="${state.quiz.allowSkip}" aria-labelledby="skipName"><i></i></button></div>
+      </div>
+    </div><div class="foot"><button class="btn main big" data-act="startQuiz">Start</button></div></section>
+    <section class="pane" aria-label="Record"><div class="scroll">
+      <div class="bar"><h2>Your record</h2><a class="link" style="margin:0" href="#dashboard">Dashboard</a></div>
+      ${list.length ? `<dl class="facts"><div><dt>Best</dt><dd>${fmt.score(k.best)}</dd></div><div><dt>Latest</dt><dd>${fmt.score(k.latest)}</dd></div><div><dt>Average</dt><dd>${fmt.score(k.average)}</dd></div><div><dt>Attempts</dt><dd>${k.attempts}</dd></div></dl>
+      ${attemptTable(list, true)}` : `<p class="empty">No attempts yet.</p>`}
+    </div></section></div>`;
+}
+const attemptTable = (list, short) => `<div class="tbl"><table><thead><tr><th class="l">Date</th><th>Score</th><th>Correct</th><th>Wrong</th>${short ? "" : "<th>Skipped</th><th>Not reached</th><th>Time each</th>"}<th><span class="sr">Review</span></th></tr></thead><tbody>
+  ${list.map((a) => `<tr><td class="l">${fmt.date(a.endedAt)}</td><td class="score">${fmt.score(a.score)}</td><td>${a.correct}</td><td>${a.wrong}</td>${short ? "" : `<td>${a.skipped}</td><td>${a.unreached}</td><td>${fmt.secs(a.avgMs)}</td>`}<td><button class="link" data-act="review" data-id="${a.id}" aria-label="Review ${fmt.date(a.endedAt)}, score ${fmt.score(a.score)}">Review</button></td></tr>`).join("")}</tbody></table></div>`;
+
+function viewQuiz() {
+  const { penalty, allowSkip } = state.quiz;
+  work.innerHTML = `<div class="view live quiz"><h1 class="sr">80 in 8 quiz</h1>
+    ${liveTop("1 / 80", "askEnd", "End")}
+    <div class="stage"><p class="problem" id="problem" aria-live="polite"></p>
+      <div class="options" role="group" aria-label="Options">${[0, 1, 2, 3].map((i) => `<button data-act="choose" data-v="${i}"><kbd>${i + 1}</kbd><span class="opt"></span></button>`).join("")}</div></div>
+    <div class="live-foot"><p class="said" id="said" role="status"></p>${allowSkip ? `<button class="btn" data-act="skip"><kbd>S</kbd>&ensp;Skip</button>` : ""}</div>
+    <p class="sr" id="alert" role="alert"></p></div><div class="flash" id="flash"></div>
+    <dialog class="glass-2" id="endDialog" aria-labelledby="endTitle"><h2 id="endTitle">End the quiz?</h2><p id="endText"></p>
+      <div class="bar"><button class="btn" data-act="endQuiz">End quiz</button><button class="btn main" data-act="keepGoing" autofocus>Keep going</button></div></dialog>`;
+  let question;
+  game = MMS.createQuiz({
+    penalty, allowSkip, onTick,
+    onQuestion(q, n) {
+      question = q; showProblem($("#problem"), q.prompt); $("#count").textContent = `${n} / 80`;
+      $$(".options .opt").forEach((el, i) => { el.innerHTML = figure(q.options[i]); el.parentElement.setAttribute("aria-label", `${i + 1}: ${q.options[i]}`); });
+    },
+    onFeedback({ correct, correctIndex }) { feedback(correct, correct ? "Right" : `Wrong. It was ${num(question.options[correctIndex])}`); },
+    onEnd(attempt) { game = null; endedAt = Date.now(); state.attempt = attempt; state.attemptFilter = "all"; go("quiz-results"); },
+  });
+}
+
+function viewQuizResults() {
+  const a = state.attempt || MMS.db.attempts[0]; state.attempt = a;
+  const parts = [["Correct", a.correct, "--good"], ["Wrong", a.wrong, "--bad"], ["Skipped", a.skipped, "--neutral"], ["Not reached", a.unreached, "--empty"]];
+  const skills = MMS.skillsOf(a.answers);
+  work.innerHTML = `<div class="view split">
+    <section class="pane" aria-label="Score"><div class="scroll">
+      <h1 tabindex="-1">80 in 8</h1><p class="dim">${dateTime(a.endedAt)}</p>
+      <p class="final"><span class="sr">Net score </span>${fmt.score(a.score)}</p>
+      <p class="sum"><b>${a.correct} correct</b><span class="dim">−</span><b>${a.wrong} wrong × ${a.penalty}</b><span class="dim">=</span><b>${fmt.score(a.score)}</b></p>
+      <div class="stackbar" aria-hidden="true">${parts.filter((p) => p[1]).map(([, n, c]) => `<i style="flex:${n};background:var(${c})"></i>`).join("")}</div>
+      <p class="legend">${parts.map(([t, n, c]) => `<span style="--c:var(${c})">${t} ${n}</span>`).join("")}</p>
+      <p class="dim" style="margin:var(--s5) 0 var(--s3)">${a.answered ? `${a.accuracy}% of answers were right, at ${fmt.secs(a.avgMs)} each on average.` : "No questions answered."}</p>
+      ${skills.length ? `<h2 style="margin-top:var(--s5)">By skill</h2><div class="tbl"><table><thead><tr><th class="l">Skill</th><th class="l" style="width:36%" colspan="2">Accuracy</th><th>Correct</th><th>Time each</th></tr></thead><tbody>
+      ${skills.map((s) => `<tr><td class="l">${s.label}</td><td><span class="meter"><i style="width:${s.accuracy}%"></i></span></td><td>${s.accuracy}%</td><td>${s.correct} of ${s.answered}</td><td>${fmt.secs(s.avgMs)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    </div><div class="foot bar"><button class="btn main" id="again" data-act="startQuiz">Take it again</button><a class="link" style="margin:0" href="#dashboard">Dashboard</a></div></section>
+    <section class="pane" aria-label="Question log">
+      <div class="pane-head bar"><h2>Question log</h2>${logFilter("attemptFilter", state.attemptFilter, a.skipped ? [["skipped", "Skipped"]] : [])}</div>
+      <div class="scroll" id="quizLog"></div></section></div>`;
+  drawQuizLog();
+}
+function drawQuizLog() {
+  const f = state.attemptFilter, rows = state.attempt.answers.map((x, i) => ({ ...x, n: i + 1 })).filter((x) => f === "all" || x.status === (f === "mistakes" ? "wrong" : "skipped"));
+  $("#quizLog").innerHTML = rows.length ? `<div class="tbl"><table><thead><tr><th class="l">No.</th><th class="l">Question</th><th>You chose</th><th>Answer</th><th>Time</th><th class="l">Result</th></tr></thead><tbody>
+    ${rows.map((x) => `<tr><td class="l dim">${x.n}</td><td class="l">${num(x.question.prompt)}</td><td>${x.chosen == null ? "—" : num(x.question.options[x.chosen])}</td><td>${num(x.question.answer)}</td><td>${fmt.secs(x.ms)}</td><td class="l">${mark(x.status)}</td></tr>`).join("")}</tbody></table></div>`
+    : `<p class="empty">${f === "mistakes" ? "No wrong answers." : "Nothing skipped."}</p>`;
+}
+
+/* ============================================================
+   Dashboard
+   ============================================================ */
+/* Brightness steps for the skills window. The jump in the middle keeps text readable. */
+const LIT = [[93, .94, "93% and up"], [85, .74, "85 to 92%"], [75, .34, "75 to 84%"], [65, .19, "65 to 74%"], [0, .07, "Under 65%"]];
+function viewDashboard() {
+  const d = MMS.dashboard(state.range || null), k = d.kpis;
+  const kpi = [["Latest", fmt.score(k.latest)], ["Best", fmt.score(k.best)], ["Average", fmt.score(k.average)], ["Accuracy", k.accuracy + "%"], ["Answered", k.avgAnswered], ["Time each", fmt.secs(k.avgMs)], ["Attempts", k.attempts], ["Day streak", k.streak]];
+  const cell = (kind, op) => {
+    const s = d.skills.find((x) => x.key === `${kind}-${op}`);
+    if (!s) return `<div class="p" style="--lit:.03"><span>No answers</span></div>`;
+    const lit = LIT.find(([min]) => s.accuracy >= min)[1];
+    return `<div class="p ${lit > .5 ? "on" : ""}" style="--lit:${lit}" data-tip="${s.label}\n${s.correct} of ${s.answered} correct\n${fmt.secs(s.avgMs)} on average"><b>${s.accuracy}%</b><span>${fmt.secs(s.avgMs)}</span></div>`;
+  };
+  work.innerHTML = `<div class="view dash">
+    <div class="dash-head bar"><h1 tabindex="-1">80 in 8 dashboard</h1>${seg("dashRange", "Attempts shown", [[10, "Last 10"], [30, "Last 30"], [0, "All"]], state.range)}</div>
+    ${d.attempts.length ? `
+    <dl class="kpis">${kpi.map(([t, v]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join("")}</dl>
+    <div class="dash-row">
+      <section><h2>Score over time</h2><p>Net score, oldest to newest</p><div class="chart" data-chart="scores"></div></section>
+      <section class="focus"><h2>Focus areas</h2><p>Your three least accurate skills</p><ul>${d.focus.map((s) => `<li><span>${s.label}</span><b>${s.accuracy}%</b><small>${s.answered - s.correct} wrong of ${s.answered}, ${fmt.secs(s.avgMs)} each</small></li>`).join("")}</ul></section>
+    </div>
+    <div class="dash-row even">
+      <section><h2>Skills</h2><p>Accuracy, with average time below. Brighter panes are more accurate</p>
+        <div class="sill"><span></span>${["Integer", "Decimal", "Fraction"].map((t) => `<span class="h top">${t}</span>`).join("")}${MMS.OPS.map((op) => `<span class="h">${{ addition: "Add", subtraction: "Subtract", multiplication: "Multiply", division: "Divide" }[op]}</span>${MMS.KINDS.map((kind) => cell(kind, op)).join("")}`).join("")}</div>
+        <p class="legend steps">${[...LIT].reverse().map(([, a, t]) => `<span style="--c:rgba(102, 228, 214,${a})">${t}</span>`).join("")}</p></section>
+      <section><h2>Attempt breakdown</h2><p>How the 80 questions went, oldest to newest</p><div class="chart" data-chart="breakdown"></div>
+        <p class="legend steps">${[["Correct", "--good"], ["Wrong", "--bad"], ["Skipped", "--neutral"], ["Not reached", "--empty"]].map(([t, c]) => `<span style="--c:var(${c})">${t}</span>`).join("")}</p></section>
+    </div>
+    <div class="dash-row even">
+      <section><h2>Pace through the quiz</h2><p>Average seconds per question, by position</p><div class="chart" data-chart="pace"></div></section>
+      <section><h2>Response times</h2><p>Number of answers by time taken</p><div class="chart" data-chart="times"></div></section>
+    </div>
+    <div class="dash-row tables">
+      <section><h2>Recent misses</h2><div class="tbl" style="margin-top:var(--s3)"><table><thead><tr><th class="l">Question</th><th>You chose</th><th>Answer</th><th>Time</th><th>Date</th></tr></thead><tbody>${d.recentMisses.map((m) => `<tr title="${m.skill}"><td class="l">${num(m.prompt)}</td><td>${num(m.given)}</td><td>${num(m.answer)}</td><td>${fmt.secs(m.ms)}</td><td>${fmt.date(m.at)}</td></tr>`).join("")}</tbody></table></div></section>
+      <section><h2>Attempt history</h2><div style="margin-top:var(--s3)">${attemptTable(d.attempts, false)}</div></section>
+    </div>` : `<p class="empty" style="padding-inline:var(--s6)">No attempts yet.</p>`}</div>`;
+  drawCharts();
+}
+
+/* ============================================================
+   Charts (plain SVG, redrawn at the real width)
+   ============================================================ */
+const CHARTS = {
+  trend: (w) => lineChart(w, 150, MMS.trend(state.board.category, state.board.duration).map((r) => ({ v: r.correct, at: r.endedAt, tip: `${r.correct} correct\n${r.accuracy}% accuracy\n${dateTime(r.endedAt)}` })), "Score by date"),
+  scores: (w, d) => lineChart(w, 250, d.chronological.map((a) => ({ v: a.score, at: a.endedAt, tip: `Net score ${fmt.score(a.score)}\n${a.correct} correct, ${a.wrong} wrong\n${dateTime(a.endedAt)}` })), "Net score by date"),
+  breakdown: (w, d) => stackChart(w, 300, d.chronological),
+  pace: (w, d) => barChart(w, 230, d.pace.map((p) => ({ label: p.label, v: p.avgMs / 1000, text: (p.avgMs / 1000).toFixed(1), tip: `Questions ${p.label}\n${fmt.secs(p.avgMs)} on average\n${p.accuracy}% accuracy` })), "Question", "Seconds"),
+  times: (w, d) => barChart(w, 230, d.timeBuckets.map((b) => ({ label: b.label.replace("s", ""), v: b.count, text: b.count, tip: `${b.label}\n${plural(b.count, "answer")}` })), "Seconds taken", "Answers"),
+};
+function drawCharts() {
+  const spots = $$("[data-chart]"); if (!spots.length) return;
+  const d = spots.some((el) => el.dataset.chart !== "trend") ? MMS.dashboard(state.range || null) : null;
+  spots.forEach((el) => { el.innerHTML = CHARTS[el.dataset.chart](Math.max(240, el.clientWidth), d); });
+}
+function ticks(min, max, count = 4) {
+  const raw = (max - min || 1) / count, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw);
+  const list = []; for (let v = Math.floor(min / step) * step; v < max + step; v += step) { list.push(Number(v.toFixed(6))); if (v >= max) break; }
+  return list;
+}
+const svg = (w, h, label, body) => `<svg viewBox="0 0 ${w} ${h}" height="${h}" role="img" aria-label="${label}">${body}</svg>`;
+const gridLines = (list, y, x0, x1) => list.map((t) => `<line class="grid" x1="${x0}" x2="${x1}" y1="${y(t)}" y2="${y(t)}"/><text x="${x0 - 8}" y="${y(t) + 4}" text-anchor="end">${fmt.score(t)}</text>`).join("");
+function lineChart(w, h, points, label) {
+  const L = 34, R = 34, T = 14, B = 26, values = points.map((p) => p.v), t = ticks(Math.min(...values), Math.max(...values) + (points.length === 1 ? 1 : 0), 3);
+  const lo = t[0], hi = t[t.length - 1], n = points.length;
+  const x = (i) => n === 1 ? (L + w - R) / 2 : L + 8 + (i * (w - L - R - 8)) / (n - 1), y = (v) => T + ((hi - v) / (hi - lo)) * (h - T - B);
+  const path = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p.v).toFixed(1)}`).join(""), slot = n === 1 ? w - L - R : (w - L - R) / (n - 1);
+  const marks = [...new Set([0, Math.floor((n - 1) / 2), n - 1])];
+  return svg(w, h, label, gridLines(t, y, L, w - R) +
+    marks.map((i) => `<text x="${x(i)}" y="${h - 4}" text-anchor="${n === 1 ? "middle" : i === 0 ? "start" : i === n - 1 ? "end" : "middle"}">${fmt.date(points[i].at)}</text>`).join("") +
+    (n > 1 ? `<path d="${path}L${x(n - 1)} ${h - B}L${x(0)} ${h - B}Z" fill="#66e4d6" opacity=".1"/><path class="line" d="${path}"/>` : "") +
+    points.map((p, i) => `<g class="hit" data-tip="${esc(p.tip)}"><rect class="zone" x="${x(i) - slot / 2}" y="0" width="${slot}" height="${h - B}"/><line class="cross" x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${h - B}"/><circle class="dot ${i === n - 1 ? "last" : ""}" cx="${x(i)}" cy="${y(p.v)}" r="5"/></g>`).join("") +
+    `<text class="val" x="${x(n - 1) + 10}" y="${y(points[n - 1].v) + 4}">${fmt.score(points[n - 1].v)}</text>`);
+}
+const topRound = (x, y, w, h, r = 4) => { r = Math.min(r, h, w / 2); return `M${x} ${y + h}V${y + r}Q${x} ${y} ${x + r} ${y}H${x + w - r}Q${x + w} ${y} ${x + w} ${y + r}V${y + h}Z`; };
+function barChart(w, h, bars, xTitle, yTitle) {
+  const L = 38, T = 30, B = 42, t = ticks(0, Math.max(...bars.map((b) => b.v), 1), 3), hi = t[t.length - 1];
+  const y = (v) => T + (1 - v / hi) * (h - T - B), slot = (w - L) / bars.length, bw = Math.min(24, slot - 6), every = slot < 40 ? 2 : 1;
+  return svg(w, h, `${yTitle} by ${xTitle.toLowerCase()}: ${bars.map((b) => `${b.label}, ${b.text}`).join("; ")}`, `<text x="0" y="12">${yTitle}</text>` + gridLines(t, y, L, w) + bars.map((b, i) => {
+    const cx = L + slot * (i + .5);
+    return `<g class="hit" data-tip="${esc(b.tip)}"><rect class="zone" x="${cx - slot / 2}" y="${T}" width="${slot}" height="${h - T}"/>${b.v ? `<path class="barfill" fill="#66e4d6" d="${topRound(cx - bw / 2, y(b.v), bw, h - B - y(b.v))}"/>` : ""}<text class="val" x="${cx}" y="${y(b.v) - 7}" text-anchor="middle">${b.text}</text>${i % every ? "" : `<text x="${cx}" y="${h - B + 17}" text-anchor="middle">${b.label}</text>`}</g>`;
+  }).join("") + `<text x="${(L + w) / 2}" y="${h - 3}" text-anchor="middle">${xTitle}</text>`);
+}
+function stackChart(w, h, attempts) {
+  const L = 30, T = 10, B = 26, n = attempts.length, slot = (w - L) / n, bw = Math.min(24, slot * .7), y = (v) => T + (1 - v / 80) * (h - T - B);
+  const cols = attempts.map((a, i) => {
+    let done = 0; const cx = L + slot * (i + .5), parts = [[a.correct, "--good"], [a.wrong, "--bad"], [a.skipped, "--neutral"], [a.unreached, "--empty"]].filter((p) => p[0]);
+    const bars = parts.map(([v, c], j) => { const top = y(done + v), tall = Math.max(1, y(done) - top - (j ? 2 : 0)); done += v; return `<path class="barfill" style="fill:var(${c})" d="${topRound(cx - bw / 2, top, bw, tall, j === parts.length - 1 ? 4 : 0)}"/>`; }).join("");
+    return `<g class="hit" data-tip="${esc(`${dateTime(a.endedAt)}\n${a.correct} correct\n${a.wrong} wrong\n${a.skipped} skipped\n${a.unreached} not reached`)}"><rect class="zone" x="${cx - slot / 2}" y="${T}" width="${slot}" height="${h - T - B}"/>${bars}</g>`;
+  }).join("");
+  const ends = n > 1 ? [[L, "start", attempts[0]], [w, "end", attempts[n - 1]]] : [[(L + w) / 2, "middle", attempts[0]]];
+  return svg(w, h, "Correct, wrong, skipped and not reached for each attempt. The same numbers are in attempt history", gridLines([0, 20, 40, 60, 80], y, L, w) + cols + ends.map(([x, anchor, a]) => `<text x="${x}" y="${h - 4}" text-anchor="${anchor}">${fmt.date(a.endedAt)}</text>`).join(""));
+}
+document.addEventListener("pointermove", (e) => {
+  const tip = $("#tip"), on = e.target.closest && e.target.closest("[data-tip]");
+  tip.hidden = !on; if (!on) return;
+  tip.textContent = on.dataset.tip;
+  tip.style.left = Math.max(8, Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8)) + "px";
+  tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 14) + "px";
+});
+
+/* ============================================================
+   Actions and routing
+   ============================================================ */
+const actions = {
+  /* setup */
+  length(b) { state.settings.duration = Number(b.dataset.v); syncSetup(); followSetup(); },
+  preset(b) { state.settings = MMS.clone(MMS.preset(b.dataset.v).settings); fillRanges(); syncSetup(); followSetup(); },
+  op(b) {
+    const s = state.settings, has = s.operations.includes(b.dataset.v);
+    s.operations = MMS.OPS.filter((o) => o === b.dataset.v ? !has : s.operations.includes(o)); syncSetup(); followSetup();
+  },
+  ranges() { toggleInspector(); },
+  practice(b) { state.practice = !state.practice; b.setAttribute("aria-checked", String(state.practice)); },
+  start() {
+    if (MMS.validate(state.settings).length) { syncSetup(); if (state.settings.operations.length) toggleInspector(true); else $('[data-act="op"]').focus(); return; }
+    play({ settings: MMS.clone(state.settings) });
+  },
+  /* records */
+  records(b) { state.records = b.dataset.v; drawRecords(); refocus("records", b.dataset.v); },
+  boardLength(b) { state.board.duration = Number(b.dataset.v); drawRecords(); refocus("boardLength", b.dataset.v); },
+  missedLength(b) { state.missed.duration = Number(b.dataset.v); press("missedLength", b.dataset.v); },
+  best(b) { state.records = "scores"; state.board = { category: b.dataset.c, duration: Number(b.dataset.d) }; if (route() === "sprint") drawRecords(); else go("sprint"); },
+  log(b) { state.run = MMS.db.runs.find((r) => r.id === b.dataset.id); state.runFilter = "all"; go("results"); },
+  playMissed() {
+    const problems = MMS.missed(state.missed.section).map((m) => m.problem);
+    play({ settings: { ...MMS.defaultSettings(), duration: state.missed.duration }, category: "missed", problems });
+  },
+  /* live round */
+  submit() { submitAnswer(); },
+  endRound() { if (!game) return; if (game.answered) game.finish(); else go("sprint"); },
+  /* results */
+  again() { if (Date.now() - endedAt < 600) return; const r = state.run; play({ settings: MMS.clone(r.settings), category: r.problems ? "missed" : undefined, problems: r.problems }); },
+  change() { const r = state.run; if (!r.problems) { state.settings = MMS.clone(r.settings); state.board = { category: r.category, duration: r.duration }; state.records = "scores"; } go("sprint"); },
+  runFilter(b) { state.runFilter = b.dataset.v; press("runFilter", b.dataset.v); drawRunLog(); },
+  /* 80 in 8 */
+  penalty(b) { state.quiz.penalty = Number(b.dataset.v); press("penalty", b.dataset.v); },
+  allowSkip(b) { state.quiz.allowSkip = !state.quiz.allowSkip; b.setAttribute("aria-checked", String(state.quiz.allowSkip)); },
+  startQuiz() { if (Date.now() - endedAt < 600) return; go("quiz"); },
+  choose(b) { if (game) game.answer(Number(b.dataset.v)); },
+  skip() { if (game) { game.skip(); if (game) $("#said").textContent = "Skipped"; } },
+  askEnd() { const left = 80 - game.answered; $("#endText").textContent = `${plural(left, "question")} will count as not reached. The clock is still running.`; $("#endDialog").showModal(); },
+  endQuiz() { if (game) game.finish(); },
+  keepGoing() { $("#endDialog").close(); },
+  attemptFilter(b) { state.attemptFilter = b.dataset.v; press("attemptFilter", b.dataset.v); drawQuizLog(); },
+  review(b) { state.attempt = MMS.db.attempts.find((a) => a.id === b.dataset.id); state.attemptFilter = "all"; go("quiz-results"); },
+  dashRange(b) { state.range = Number(b.dataset.v); viewDashboard(); refocus("dashRange", b.dataset.v); },
+};
+const refocus = (act, v) => { const b = $(`[data-act="${act}"][data-v="${v}"]`); if (b) b.focus({ preventScroll: true }); };
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-act]");
+  if (b) actions[b.dataset.act](b);
+  else if (game && $("#answer")) $("#answer").focus();
+});
+document.addEventListener("change", (e) => {
+  if (e.target.id === "boardCategory") { state.board.category = e.target.value; drawRecords(); $("#boardCategory").focus(); }
+  if (e.target.id === "missedSection") { state.missed.section = e.target.value; drawRecords(); $("#missedSection").focus(); }
+});
+document.addEventListener("input", (e) => {
+  if (!e.target.dataset.range) return;
+  const [group, side, end] = e.target.dataset.range.split(".");
+  state.settings.ranges[group][side][end] = e.target.value.trim() === "" ? NaN : Number(e.target.value);
+  syncSetup(); followSetup();
+});
+document.addEventListener("keydown", (e) => {
+  const at = route();
+  if (at === "play" && game) {
+    if (e.key === "Escape") { e.preventDefault(); if (!e.repeat) submitAnswer(); }
+    else if (/^[\d-]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey) $("#answer").focus();
+  } else if (at === "quiz" && game && !$("#endDialog").open && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (/^[1-4]$/.test(e.key)) { e.preventDefault(); game.answer(Number(e.key) - 1); }
+    else if (e.key.toLowerCase() === "s" && state.quiz.allowSkip) { e.preventDefault(); actions.skip(); }
+  } else if (at === "sprint" && e.key === "Escape" && !$("#inspector").hidden) toggleInspector(false);
+});
+let resizeTimer, drawnWidth = 0;
+new ResizeObserver(() => {
+  if (work.clientWidth === drawnWidth) return;
+  drawnWidth = work.clientWidth; clearTimeout(resizeTimer); resizeTimer = setTimeout(drawCharts, 120);
+}).observe(work);
+
+const VIEWS = { sprint: viewSprint, play: viewPlay, results: viewResults, eighty: viewEighty, quiz: viewQuiz, "quiz-results": viewQuizResults, dashboard: viewDashboard };
+const TITLES = { sprint: "Sprint", play: "Round", results: "Results", eighty: "80 in 8", quiz: "80 in 8 quiz", "quiz-results": "80 in 8 results", dashboard: "Dashboard" };
+const route = () => { const id = location.hash.slice(1); return Object.hasOwn(VIEWS, id) ? id : "sprint"; };
+function go(id) { if (route() === id && location.hash) render(); else location.hash = id; }
+function play(config) { state.next = config; go("play"); }
+let first = true;
+function render() {
+  if (game) { game.cancel(); game = null; }   // leaving a round always stops its timer
+  const id = route(), live = id === "play" || id === "quiz";
+  wasUrgent = false; document.body.removeAttribute("data-urgent");
+  document.body.toggleAttribute("data-live", live);
+  $("#tip").hidden = true; setLight(null);
+  document.title = `${TITLES[id]}, Arithmetic Sprint`;
+  drawSide(id); VIEWS[id](); scrollTo(0, 0);
+  if (!live && !first) ($("#again") || $("#work h1")).focus({ preventScroll: true });
+  first = false;
+}
+addEventListener("hashchange", render);
+render();
+</script>
+</body>
+</html>

@@ -13,3 +13,14 @@ export const gameRuns = sqliteTable(
   },
   (table) => [index("idx_game_runs_duration").on(table.duration)],
 );
+
+export const eightyAttempts = sqliteTable(
+  "eighty_attempts",
+  {
+    id: text("id").primaryKey(),
+    endedAt: text("ended_at").notNull(),
+    score: integer("score").notNull(),
+    payload: text("payload").notNull(),
+  },
+  (table) => [index("idx_eighty_attempts_ended_at").on(table.endedAt)],
+);
