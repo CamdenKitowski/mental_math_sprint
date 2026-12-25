@@ -125,6 +125,7 @@ function isSettings(value: unknown, duration: DurationSeconds): boolean {
   }
 
   if (value.missed !== undefined && !isNonEmptyString(value.missed)) return false;
+  if (value.suddenDeath !== undefined && typeof value.suddenDeath !== "boolean") return false;
 
   return validateGameSettings(value as unknown as GameSettings).valid;
 }

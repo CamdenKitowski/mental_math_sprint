@@ -141,6 +141,28 @@ test("missed rounds are saved and ranked in their own category", () => {
   assert.deepEqual(getCategory(all.id), all);
 });
 
+test("sudden death rounds end on the miss and count in their usual category", () => {
+  const settings = { ...cloneDefaultSettings(), duration: 60 as const, suddenDeath: true };
+  const problem = minus("sudden-p", 10, 4);
+  const answer = createAnswerLog(problem, "5", { problemStartedAtMs: 1_000, answeredAtMs: 4_000 });
+  const run: GameRun = JSON.parse(
+    JSON.stringify(
+      finalizeGameRun(settings, [answer], { startedAtMs: 1_000, endedAtMs: 4_000, finalProblem: problem }),
+    ),
+  );
+  assert.equal(isGameRun(run), true);
+  assert.equal(run.elapsedMs, 3_000);
+  // It ended on the miss, so there is no unanswered problem after it.
+  assert.deepEqual(run.logs.map(({ status }) => status), ["incorrect"]);
+
+  assert.equal(run.settings.suddenDeath, true);
+  assert.equal(getRunCategory(run).id, "classic");
+
+  const [entry] = missedEntriesFromRun(run);
+  assert.equal(entry.categoryId, "classic");
+  assert.equal(entry.runCategoryId, "classic");
+});
+
 test("missing a problem again counts toward its original section", () => {
   const again = missedEntriesFromRun(makeMissedRun("all"));
   assert.ok(again.every((entry) => entry.runCategoryId === "missed:all"));

@@ -20,6 +20,31 @@
 .stack { display: grid; gap: var(--s5); min-width: 0; }
 .sum { white-space: nowrap; }
 .show-all { margin-top: var(--s4); }
+
+/* The problem log and the panels beside it run edge to edge in their slabs: a header band, then roomy ruled rows. */
+.ledger { padding-bottom: 0; }
+.ledger .scroll { margin: 0 calc(-1 * var(--s5)); padding: 0; border-top: 1px solid var(--glass-line); border-radius: 0 0 var(--r-slab) var(--r-slab); }
+.ledger > h2 + .scroll { margin-top: var(--s4); }
+.ledger > .empty { padding-bottom: var(--s5); }
+.ledger th, .ledger td { padding: .7rem var(--s4) .7rem 0; }
+.ledger tr > :first-child { padding-left: var(--s5); }
+.ledger tr > :last-child { padding-right: var(--s5); }
+/* Beside the log: less room, and columns that line up from panel to panel. */
+.stack .ledger tr > :not(:last-child) { padding-right: var(--s3); }
+.stack .ledger th:first-child { width: 35%; }
+.stack .ledger th:last-child { width: 23%; }
+.ledger th { background: rgba(221, 233, 246, .05); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+.problem-log td:first-child, .ledger .unseen, .ledger .unanswered td { color: var(--bone-2); }
+.ledger td.sum { font-size: var(--t-md); }
+.ledger .state { font-weight: 600; }
+.ledger .took { white-space: nowrap; }
+.ledger .took.slow { color: var(--slow); }
+.ledger tbody tr:hover { background: rgba(90, 161, 254, .08); }
+.ledger .show-all { margin-bottom: calc(var(--s5) + 4px); }
+.answers { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 .6em; }
+.answers strong { font-weight: 650; }
+.slow-tag { display: inline-block; margin-left: .6em; padding: 0 .45em; border: 1px solid color-mix(in srgb, var(--slow) 40%, transparent); border-radius: var(--r-ctl);
+  background: color-mix(in srgb, var(--slow) 14%, transparent); font-size: var(--t-xs); font-weight: 650; }
 .tilekey { color: var(--bone-2); font-size: var(--t-xs); margin-top: var(--s4); }
 
 /* ---------- Smaller windows ---------- */
@@ -29,4 +54,11 @@
   .result-top .score { margin-top: var(--s2); }
   .two .n + :not(.n) { padding-left: var(--s2); }
   .two .state { white-space: normal; }
+  .ledger th { letter-spacing: 0; }
+  .ledger tr > :not(:last-child), .stack .ledger tr > :not(:last-child) { padding-right: var(--s2); }
+  .slow-tag { margin-left: .3em; padding: 0 .3em; }
+  .ledger td.sum { font-size: var(--t-sm); }
+  /* The icon alone, so the time stays in view; readers still get the word. */
+  .problem-log th:nth-child(4), .problem-log .state { font-size: 0; }
+  .problem-log .state .ico { width: .75rem; height: .75rem; }
 }

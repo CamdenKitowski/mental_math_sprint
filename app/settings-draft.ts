@@ -20,6 +20,8 @@ export interface SettingsDraft {
   duration: DurationSeconds;
   operations: Operation[];
   ranges: Record<RangeGroup, Record<RangeSide, DraftRange>>;
+  /** End the round on the first wrong answer. */
+  suddenDeath: boolean;
 }
 
 export interface DraftValidation {
@@ -46,6 +48,7 @@ export function settingsToDraft(settings: GameSettings): SettingsDraft {
         right: rangeToDraft(settings.ranges.multiplication.right),
       },
     },
+    suddenDeath: settings.suddenDeath ?? false,
   };
 }
 
@@ -118,6 +121,7 @@ export function validateDraft(draft: SettingsDraft): DraftValidation {
         ? toRanges("multiplication")
         : DEFAULT_GAME_SETTINGS.ranges.multiplication,
     },
+    ...(draft.suddenDeath ? { suddenDeath: true } : {}),
   };
   const validation = validateGameSettings(settings);
   return {

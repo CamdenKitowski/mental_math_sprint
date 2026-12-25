@@ -23,37 +23,34 @@ import { assemble } from "./motion";
 import Screen from "./screen";
 import type { ResultsScreenProps } from "./screen-types";
 import { useSprintStore } from "./sprint-store";
-import { CrossIcon, DashIcon, Seg, TickIcon } from "./ui";
+import { CrossIcon, DashIcon, TickIcon } from "./ui";
 
-type LogFilter = "all" | "mistakes";
 type Column = readonly [label: string, className?: string];
 
 /** A 10-minute round can have hundreds of rows; the rest wait for "Show all". */
 const ROW_LIMIT = 60;
 const SLOWEST_COUNT = 5;
-
-const LOG_FILTERS = [
-  ["all", "All"],
-  ["mistakes", "Mistakes"],
-] as const;
+/** The log tags fewer than the list shows, and only once there are enough to compare. */
+const SLOW_TAG_COUNT = 3;
+const SLOW_TAG_MIN_ANSWERS = 5;
 
 const STATUS_MARKS: Readonly<Record<AnswerStatus, ReactElement>> = {
   correct: (
     <span className="state good">
       <TickIcon />
-      Right
+      Correct
     </span>
   ),
   incorrect: (
     <span className="state bad">
       <CrossIcon />
-      Wrong
+      Incorrect
     </span>
   ),
   unanswered: (
-    <span className="state">
+    <span className="state slow">
       <DashIcon />
-      Not answered
+      Unanswered
     </span>
   ),
 };
@@ -98,11 +95,16 @@ function useBracket(run: GameRun, runs: readonly GameRun[]): SprintRound[] {
   }, [rounds, roundsStatus, run, runs]);
 }
 
-function getSlowestCorrect(logs: readonly AnswerLog[]): AnswerLog[] {
+function getSlowestAnswers(logs: readonly AnswerLog[]): AnswerLog[] {
   return logs
-    .filter((log) => log.status === "correct" && log.responseTimeMs !== null)
+    .filter((log) => log.status !== "unanswered" && log.responseTimeMs !== null)
     .sort((a, b) => (b.responseTimeMs ?? 0) - (a.responseTimeMs ?? 0))
     .slice(0, SLOWEST_COUNT);
+}
+
+function getSlowTagged(logs: readonly AnswerLog[]): ReadonlySet<AnswerLog> {
+  const slowest = getSlowestAnswers(logs);
+  return new Set(slowest.length < SLOW_TAG_MIN_ANSWERS ? [] : slowest.slice(0, SLOW_TAG_COUNT));
 }
 
 function getOperationStats(logs: readonly AnswerLog[]) {
@@ -179,20 +181,44 @@ function ResultTable({ titleId, columns, rows, keepLast = false }: ResultTablePr
   );
 }
 
+/** What was typed, with the right answer beside it whenever that differs. */
+function LoggedAnswer({ log }: { log: AnswerLog }) {
+  if (log.status === "correct") return givenAnswer(log);
+  const answer = withMinus(log.problem.answer);
+  if (log.status === "incorrect") {
+    return (
+      <span className="answers">
+        <span className="visually-hidden">You put </span>
+        <s className="bad">{givenAnswer(log)}</s>
+        <span className="visually-hidden">, correct answer </span>
+        <strong className="good">{answer}</strong>
+      </span>
+    );
+  }
+  return (
+    <span className="answers">
+      <span aria-hidden="true">—</span>
+      <span className="visually-hidden">No answer, correct answer </span>
+      <span className="unseen">({answer})</span>
+    </span>
+  );
+}
+
 function MissedSlab({ run, mistakes }: { run: GameRun; mistakes: readonly AnswerLog[] }) {
   return (
-    <section aria-labelledby="missed-title" className="slab">
+    <section aria-labelledby="missed-title" className="slab ledger">
       <h2 id="missed-title">Missed</h2>
       {mistakes.length > 0 ? (
         <ResultTable
-          columns={[["Problem"], ["You put", "n"], ["Answer", "n"], ["Time", "n"]]}
+          columns={[["Problem"], ["Your answer"], ["Time"]]}
           titleId="missed-title"
           rows={mistakes.map((log) => (
             <tr key={log.id}>
               <td className="strong sum">{withMinus(log.problem.prompt)}</td>
-              <td className="n bad">{givenAnswer(log)}</td>
-              <td className="n">{withMinus(log.problem.answer)}</td>
-              <td className="n">{formatResponseTime(log.responseTimeMs)}</td>
+              <td>
+                <LoggedAnswer log={log} />
+              </td>
+              <td className="took">{formatResponseTime(log.responseTimeMs)}</td>
             </tr>
           ))}
         />
@@ -206,25 +232,26 @@ function MissedSlab({ run, mistakes }: { run: GameRun; mistakes: readonly Answer
 }
 
 function SlowestSlab({ logs }: { logs: readonly AnswerLog[] }) {
-  const slowest = getSlowestCorrect(logs);
+  const slowest = getSlowestAnswers(logs);
   return (
-    <section aria-labelledby="slowest-title" className="slab">
-      <h2 id="slowest-title">Slowest correct answers</h2>
+    <section aria-labelledby="slowest-title" className="slab ledger">
+      <h2 id="slowest-title">Slowest answers</h2>
       {slowest.length > 0 ? (
         <ResultTable
-          columns={[["Problem"], ["You put", "n"], ["Answer", "n"], ["Time", "n"]]}
+          columns={[["Problem"], ["Your answer"], ["Time"]]}
           titleId="slowest-title"
           rows={slowest.map((log) => (
             <tr key={log.id}>
               <td className="strong sum">{withMinus(log.problem.prompt)}</td>
-              <td className="n">{givenAnswer(log)}</td>
-              <td className="n">{withMinus(log.problem.answer)}</td>
-              <td className="n slow">{formatResponseTime(log.responseTimeMs)}</td>
+              <td>
+                <LoggedAnswer log={log} />
+              </td>
+              <td className="took slow">{formatResponseTime(log.responseTimeMs)}</td>
             </tr>
           ))}
         />
       ) : (
-        <p className="empty">No correct answers to time.</p>
+        <p className="empty">Nothing answered this round.</p>
       )}
     </section>
   );
@@ -235,19 +262,19 @@ function OperationsSlab({ logs }: { logs: readonly AnswerLog[] }) {
   // With one operation this would only repeat the facts strip.
   if (stats.length < 2) return null;
   return (
-    <section aria-labelledby="operations-title" className="slab">
+    <section aria-labelledby="operations-title" className="slab ledger">
       <h2 id="operations-title">By operation</h2>
       <ResultTable
-        columns={[["Operation"], ["Correct", "n"], ["Accuracy", "n"], ["Avg time", "n"]]}
+        columns={[["Operation"], ["Correct"], ["Accuracy"], ["Avg time"]]}
         titleId="operations-title"
         rows={stats.map(({ operation, answered, correct, accuracy, averageMs }) => (
           <tr key={operation}>
             <td>{OPERATION_LABELS[operation]}</td>
-            <td className="n">
+            <td>
               {correct} of {answered}
             </td>
-            <td className="n">{formatPercent(accuracy)}</td>
-            <td className="n">{formatResponseTime(averageMs)}</td>
+            <td>{formatPercent(accuracy)}</td>
+            <td className="took">{formatResponseTime(averageMs)}</td>
           </tr>
         ))}
       />
@@ -256,15 +283,10 @@ function OperationsSlab({ logs }: { logs: readonly AnswerLog[] }) {
 }
 
 function ProblemLog({ logs, mistakeCount }: { logs: readonly AnswerLog[]; mistakeCount: number }) {
-  const [filter, setFilter] = useState<LogFilter>("all");
-  /** The round's slowest correct answers, as listed above the log. */
-  const slowest = new Set(getSlowestCorrect(logs));
-  const rows = logs
-    .map((log, index) => ({ log, number: index + 1 }))
-    .filter(({ log }) => filter === "all" || log.status === "incorrect");
+  const slow = getSlowTagged(logs);
 
   return (
-    <section aria-labelledby="log-title" className="slab">
+    <section aria-labelledby="log-title" className="slab ledger problem-log">
       <div className="head">
         <div>
           <h2 id="log-title">Problem log</h2>
@@ -272,30 +294,30 @@ function ProblemLog({ logs, mistakeCount }: { logs: readonly AnswerLog[]; mistak
             {logs.length} {logs.length === 1 ? "problem" : "problems"}, {mistakeCount || "none"} wrong
           </p>
         </div>
-        <Seg legend="Show" onChange={setFilter} options={LOG_FILTERS} value={filter} />
       </div>
-      {rows.length > 0 ? (
+      {logs.length > 0 ? (
         <ResultTable
-          columns={[["#"], ["Problem"], ["You put", "n"], ["Answer", "n"], ["Time", "n"], ["Result"]]}
+          columns={[["#"], ["Problem"], ["Your answer"], ["Result"], ["Time"]]}
           // The problem on screen when time ran out.
-          keepLast={rows[rows.length - 1].log.status === "unanswered"}
-          key={filter}
+          keepLast={logs[logs.length - 1].status === "unanswered"}
           titleId="log-title"
-          rows={rows.map(({ log, number }) => (
-            <tr key={log.id}>
-              <td>{number}</td>
+          rows={logs.map((log, index) => (
+            <tr className={log.status === "unanswered" ? "unanswered" : undefined} key={log.id}>
+              <td>{index + 1}</td>
               <td className="strong sum">{withMinus(log.problem.prompt)}</td>
-              <td className="n">{givenAnswer(log)}</td>
-              <td className="n">{withMinus(log.problem.answer)}</td>
-              <td className={slowest.has(log) ? "n slow" : "n"}>
-                {formatResponseTime(log.responseTimeMs)}
+              <td>
+                <LoggedAnswer log={log} />
               </td>
               <td>{STATUS_MARKS[log.status]}</td>
+              <td className={slow.has(log) ? "took slow" : "took"}>
+                {formatResponseTime(log.responseTimeMs)}
+                {slow.has(log) ? <span className="slow-tag">Slow</span> : null}
+              </td>
             </tr>
           ))}
         />
       ) : (
-        <p className="empty">No mistakes in this round.</p>
+        <p className="empty">No problems in this round.</p>
       )}
     </section>
   );

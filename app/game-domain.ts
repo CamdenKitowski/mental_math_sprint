@@ -60,6 +60,8 @@ export interface GameSettings {
    * from, or "all". Operations and ranges are then unused defaults.
    */
   readonly missed?: string;
+  /** The first wrong answer ends the round. */
+  readonly suddenDeath?: boolean;
 }
 
 export const DEFAULT_GAME_SETTINGS: GameSettings = Object.freeze({
@@ -568,6 +570,7 @@ function copySettings(settings: GameSettings): GameSettings {
       },
     },
     ...(settings.missed === undefined ? {} : { missed: settings.missed }),
+    ...(settings.suddenDeath ? { suddenDeath: true } : {}),
   };
 }
 

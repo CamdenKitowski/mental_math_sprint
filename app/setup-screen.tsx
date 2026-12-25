@@ -177,6 +177,7 @@ export default function SetupScreen({
   onStart,
 }: SetupScreenProps) {
   const errorsId = useId();
+  const suddenDeathId = useId();
   const hasErrors = validation.errors.length > 0;
   // Invalid drafts can't be compared against presets, so they read as custom.
   const currentCategory = validation.settings
@@ -214,7 +215,12 @@ export default function SetupScreen({
                   aria-pressed={currentCategory.id === category.id}
                   className="preset"
                   key={category.id}
-                  onClick={() => onDraftChange(() => settingsToDraft(category.preset))}
+                  onClick={() =>
+                    onDraftChange(({ suddenDeath }) => ({
+                      ...settingsToDraft(category.preset),
+                      suddenDeath,
+                    }))
+                  }
                   type="button"
                 >
                   <b>{category.label}</b>
@@ -268,12 +274,32 @@ export default function SetupScreen({
 
           <div className="go">
             <h2>Round length</h2>
-            <Seg
-              legend="Pick a round length"
-              onChange={(duration) => onDraftChange((current) => ({ ...current, duration }))}
-              options={LENGTHS}
-              value={draft.duration}
-            />
+            <div className="round-options">
+              <Seg
+                legend="Pick a round length"
+                onChange={(duration) => onDraftChange((current) => ({ ...current, duration }))}
+                options={LENGTHS}
+                value={draft.duration}
+              />
+              <label className="switch">
+                <input
+                  aria-describedby={suddenDeathId}
+                  aria-labelledby={`${suddenDeathId}-name`}
+                  checked={draft.suddenDeath}
+                  onChange={(event) => {
+                    const { checked } = event.target;
+                    onDraftChange((current) => ({ ...current, suddenDeath: checked }));
+                  }}
+                  role="switch"
+                  type="checkbox"
+                />
+                <span aria-hidden="true" className="track" />
+                <span>
+                  <b id={`${suddenDeathId}-name`}>Sudden death</b>
+                  <span className="note" id={suddenDeathId}>One wrong answer ends the round</span>
+                </span>
+              </label>
+            </div>
             {historyNotice ? <p className="note" role="status">{historyNotice}</p> : null}
             <div className="errors" id={errorsId} role="alert">
               {validation.errors.map((error) => <p key={error}>{error}</p>)}

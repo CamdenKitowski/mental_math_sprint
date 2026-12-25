@@ -120,7 +120,8 @@ export default function MentalMathGame() {
     }
   }, [currentProblem, phase]);
 
-  const finalizeRound = useCallback(() => {
+  /** Ends the round at its deadline, or at `missedAtMs` when a miss ended it early. */
+  const finalizeRound = useCallback((missedAtMs?: number) => {
     if (phaseRef.current !== "playing") return;
 
     phaseRef.current = "idle";
@@ -135,7 +136,8 @@ export default function MentalMathGame() {
 
     // The persisted run ends at its authoritative deadline, even when a
     // backgrounded tab delivers the timer callback a little late.
-    const endedAtMs = startedAtMsRef.current + settings.duration * 1000;
+    const deadlineAtMs = startedAtMsRef.current + settings.duration * 1000;
+    const endedAtMs = Math.min(missedAtMs ?? deadlineAtMs, deadlineAtMs);
     const run = finalizeGameRun(settings, answerLogsRef.current, {
       startedAtMs: startedAtMsRef.current,
       endedAtMs,
@@ -149,7 +151,11 @@ export default function MentalMathGame() {
     setAnswerError(null);
     setFeedback(null);
     setPhase("idle");
-    setAnnouncement("Round complete. Your results are ready.");
+    setAnnouncement(
+      missedAtMs === undefined
+        ? "Round complete. Your results are ready."
+        : "Wrong. Round over. Your results are ready.",
+    );
     // Back can change the page behind a running round; its results are on Sprint.
     navigate("sprint");
     finishRun(run);
@@ -280,9 +286,14 @@ export default function MentalMathGame() {
       problemStartedAtMs: problemStartedAtMsRef.current,
       answeredAtMs,
     });
-    const nextProblem = getNextProblem();
 
     answerLogsRef.current = [...answerLogsRef.current, log];
+    if (activeSettingsRef.current?.suddenDeath && log.status === "incorrect") {
+      finalizeRound(answeredAtMs);
+      return;
+    }
+
+    const nextProblem = getNextProblem();
     activeProblemRef.current = nextProblem;
     problemStartedAtMsRef.current = answeredAtMs;
     answerRef.current = "";

@@ -65,6 +65,7 @@ export function loadLastSettings(): GameSettings | null {
       duration: parsed.duration,
       operations,
       ranges: { addition, multiplication },
+      ...(parsed.suddenDeath === true ? { suddenDeath: true } : {}),
     };
     return validateGameSettings(settings).valid ? settings : null;
   } catch {

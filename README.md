@@ -13,7 +13,9 @@ scores survive browser restarts, reboots, and new app sessions.
 ## Pages
 
 - **Sprint**: set up and play a round. Start from Classic, Times tables or
-  Challenge, or choose your own operations, ranges and length.
+  Challenge, or choose your own operations, ranges and length. Turn on **Sudden
+  death** to end the round at your first wrong answer; those rounds
+  are ranked with the rest of their category.
 - **80 in 8**: a multiple-choice quiz, described below.
 - **Missed**: every problem you got wrong in a saved round, most missed first
   and grouped by section. Play a timed round of one section's misses, or of all

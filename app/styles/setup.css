@@ -41,6 +41,7 @@
 .go { display: flex; flex-direction: column; gap: var(--s4); }
 .go h2 { margin-bottom: calc(var(--s2) * -1); }
 .go .seg { width: 100%; } .go .seg span { padding-inline: .35rem; }
+.round-options { display: grid; gap: var(--s4); min-width: 0; }
 .go .big { width: 100%; margin-top: auto; }
 .errors { color: var(--hot); font-weight: 500; } .errors p + p { margin-top: var(--s1); } .errors:empty { display: none; }
 
