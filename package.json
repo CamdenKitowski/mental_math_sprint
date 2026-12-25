@@ -6,41 +6,33 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "dev": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext dev",
-    "build": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext build",
-    "start": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext start",
-    "test": "bun run build && node --test tests/rendered-html.test.mjs && node --experimental-strip-types --test tests/game-domain.test.ts tests/game-storage.test.ts tests/missed-problems.test.ts tests/dashboard-stats.test.ts tests/worker-api.test.ts tests/eighty-domain.test.ts tests/eighty-stats.test.ts tests/eighty-api.test.ts",
-    "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
-    "db:generate": "drizzle-kit generate"
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "bun run build && node --test tests/rendered-html.test.mjs && node --experimental-strip-types --test tests/game-domain.test.ts tests/game-storage.test.ts tests/missed-problems.test.ts tests/dashboard-stats.test.ts tests/eighty-domain.test.ts tests/eighty-stats.test.ts tests/eighty-storage.test.ts",
+    "lint": "eslint . --ignore-pattern .next"
   },
   "dependencies": {
-    "drizzle-orm": "0.45.2",
+    "next": "16.5.3",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "1.54.3",
     "@eslint/js": "9.39.4",
-    "@next/eslint-plugin-next": "16.2.6",
+    "@next/eslint-plugin-next": "16.5.3",
     "@tailwindcss/postcss": "4.2.1",
     "@types/node": "22.19.19",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
-    "@vitejs/plugin-react": "6.0.2",
-    "@vitejs/plugin-rsc": "0.5.34",
-    "drizzle-kit": "0.31.10",
     "eslint": "9.39.4",
     "eslint-plugin-jsx-a11y": "6.10.2",
     "eslint-plugin-react": "7.37.5",
     "eslint-plugin-react-hooks": "7.1.1",
+    "fake-indexeddb": "6.2.9",
     "globals": "16.4.0",
-    "react-server-dom-webpack": "19.2.8",
     "tailwindcss": "4.2.1",
     "typescript": "5.9.3",
-    "typescript-eslint": "8.59.3",
-    "vinext": "1.0.0-beta.9",
-    "vite": "8.2.2",
-    "wrangler": "4.128.0"
+    "typescript-eslint": "8.59.3"
   },
   "type": "module"
 }

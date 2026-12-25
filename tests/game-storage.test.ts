@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { test } from "node:test";
 
 import {
   cloneDefaultSettings,
@@ -17,19 +17,20 @@ import {
 } from "../app/categories.ts";
 import {
   clearRuns,
+  loadMissedEntries,
+  loadRun,
   loadRuns,
   loadRunsWithStatus,
+  loadSprintRounds,
   MAX_SAVED_RUNS,
   MAX_SAVED_RUNS_PER_DURATION,
   normalizeRuns,
   saveRun,
 } from "../app/game-storage.ts";
+import { readAll, write } from "../app/local-db.ts";
+import { removeBrowserDatabase, freshBrowserDatabaseEachTest } from "./browser-db.ts";
 
-const originalFetch = globalThis.fetch;
-
-function installFetch(replacement: typeof fetch): void {
-  globalThis.fetch = replacement;
-}
+freshBrowserDatabaseEachTest();
 
 function additionProblem(
   id: string,
@@ -82,83 +83,194 @@ function makeRun(
   });
 }
 
-afterEach(() => {
-  globalThis.fetch = originalFetch;
-});
+const timesTables: Partial<GameSettings> = {
+  operations: ["multiplication", "division"],
+  ranges: {
+    addition: cloneDefaultSettings().ranges.addition,
+    multiplication: { left: { min: 2, max: 12 }, right: { min: 2, max: 12 } },
+  },
+};
 
-test("loading an empty durable leaderboard returns an empty run list", async () => {
-  installFetch(async (input, init) => {
-    assert.equal(String(input), "/api/runs");
-    assert.equal(init?.cache, "no-store");
-    return Response.json({ runs: [] });
-  });
+/** A one-answer round in any category; `answer` "5" is right, anything else a miss. */
+function makeBracketRun(
+  id: string,
+  duration: DurationSeconds,
+  settings: Partial<GameSettings> = {},
+  answer = "5",
+): GameRun {
+  const startedAtMs = Date.UTC(2026, 0, 1);
+  const problem = additionProblem(`${id}-p`, 2, 3);
+  return finalizeGameRun(
+    { ...cloneDefaultSettings(), duration, ...settings },
+    [
+      createAnswerLog(problem, answer, {
+        id: `${id}-a`,
+        problemStartedAtMs: startedAtMs,
+        answeredAtMs: startedAtMs + 500,
+      }),
+    ],
+    { id, startedAtMs, endedAtMs: startedAtMs + duration * 1000, rng: () => 0.5 },
+  );
+}
 
+/** 63 stored rounds: two Classic, 60 one-minute Times tables and one two-minute. */
+async function seed(): Promise<void> {
+  const runs = [
+    makeBracketRun("classic-60", 60),
+    makeBracketRun("classic-120", 120),
+    ...Array.from({ length: 60 }, (_, index) =>
+      makeBracketRun(`times-60-${index}`, 60, timesTables),
+    ),
+    makeBracketRun("times-120", 120, timesTables),
+  ];
+  for (const run of runs) assert.equal(await saveRun(run), true);
+}
+
+async function storedIds(): Promise<string[]> {
+  return (await readAll("runs")).map((record) => (record as { id: string }).id).sort();
+}
+
+test("a browser with nothing saved loads an empty run list", async () => {
   assert.deepEqual(await loadRuns(), []);
   assert.deepEqual(await loadRunsWithStatus(), {
     runs: [],
     status: "empty",
     rejectedCount: 0,
   });
+  assert.deepEqual(await loadMissedEntries(), []);
+  assert.deepEqual(await loadSprintRounds(), []);
 });
 
-test("a completed run is posted to the durable leaderboard", async () => {
+test("a completed run is saved in the browser and loads back unchanged", async () => {
   const run = makeRun(1, 30, "round-trip");
 
-  installFetch(async (input, init) => {
-    assert.equal(String(input), "/api/runs");
-    assert.equal(init?.method, "POST");
-    assert.equal(
-      (init?.headers as Record<string, string>)["content-type"],
-      "application/json",
-    );
-    assert.deepEqual(JSON.parse(String(init?.body)), run);
-    return Response.json({ ok: true }, { status: 201 });
-  });
-
   assert.equal(await saveRun(run), true);
+  assert.deepEqual(await loadRunsWithStatus(), { runs: [run], status: "ok", rejectedCount: 0 });
+  assert.deepEqual(await loadRun("round-trip"), run);
 });
 
-test("invalid runs are rejected before a network request", async () => {
-  let requestCount = 0;
-  installFetch(async () => {
-    requestCount += 1;
-    return Response.json({ ok: true });
-  });
+test("saving a run again under the same id replaces it", async () => {
+  assert.equal(await saveRun(makeRun(1, 30, "same-id")), true);
+  const replacement = makeRun(2, 30, "same-id", "11");
+  assert.equal(await saveRun(replacement), true);
+
+  assert.deepEqual(await loadRuns(), [replacement]);
+});
+
+test("invalid runs are refused and store nothing", async () => {
   const invalid = { ...makeRun(2), duration: 45 } as unknown as GameRun;
 
   assert.equal(await saveRun(invalid), false);
-  assert.equal(requestCount, 0);
+  assert.deepEqual(await readAll("runs"), []);
 });
 
-test("invalid server data is skipped safely", async () => {
+test("invalid stored records are skipped safely", async () => {
   const valid = makeRun(3, 60, "valid-run");
-  const invalid = { ...makeRun(4, 60, "invalid-run"), duration: 45 };
-  installFetch(async () => Response.json({ runs: [invalid, valid, null] }));
+  await saveRun(valid);
+  await write("runs", { ...makeRun(4, 60, "invalid-run"), duration: 45 });
+  await write("runs", { id: "not-a-run" });
 
   assert.deepEqual(await loadRunsWithStatus(), {
     runs: [valid],
     status: "recovered",
     rejectedCount: 2,
   });
+  assert.equal(await loadRun("invalid-run"), null);
+  assert.equal(await loadRun("missing"), null);
+  assert.equal(await loadRun(""), null);
 });
 
-test("malformed responses and request failures are handled safely", async () => {
-  installFetch(async () => Response.json({ values: [] }));
-  assert.deepEqual(await loadRunsWithStatus(), {
-    runs: [],
-    status: "corrupt",
-    rejectedCount: 0,
-  });
+test("rounds the leaderboard's cap leaves out are not reported as invalid", async () => {
+  await seed();
 
-  installFetch(async () => {
-    throw new Error("Network unavailable");
-  });
+  const loaded = await loadRunsWithStatus();
+  assert.equal(loaded.status, "ok");
+  assert.equal(loaded.rejectedCount, 0);
+  assert.ok(loaded.runs.length < 63, "the leaderboard's own list stays capped");
+  assert.equal((await storedIds()).length, 63);
+});
+
+test("a browser without IndexedDB is handled safely", async () => {
+  removeBrowserDatabase();
+
   assert.deepEqual(await loadRunsWithStatus(), {
     runs: [],
     status: "unavailable",
     rejectedCount: 0,
   });
   assert.equal(await saveRun(makeRun(5)), false);
+  assert.equal(await loadRun("run-5"), null);
+  assert.equal(await loadMissedEntries(), null);
+  assert.equal(await loadSprintRounds(), null);
+  assert.equal(await clearRuns(), null);
+  assert.equal(await clearRuns({ categoryId: "classic", duration: 120 }), null);
+});
+
+test("clearing a bracket deletes every stored run in it, and nothing else", async () => {
+  await seed();
+  assert.equal(getRunCategory(makeBracketRun("check", 60, timesTables)).id, "times-tables");
+
+  assert.equal(await clearRuns({ categoryId: "times-tables", duration: 60 }), 60);
+  assert.deepEqual(await storedIds(), ["classic-120", "classic-60", "times-120"]);
+
+  assert.equal(await clearRuns({ categoryId: "times-tables", duration: 60 }), 0);
+  assert.equal((await storedIds()).length, 3);
+});
+
+test("clearing everything reports how many records were removed", async () => {
+  await seed();
+  await write("runs", { id: "not-a-run" });
+
+  assert.equal(await clearRuns(), 64);
+  assert.deepEqual(await readAll("runs"), []);
+});
+
+test("missed problems cover every stored round, beyond the leaderboard's cap", async () => {
+  for (let index = 0; index < 60; index += 1) {
+    await saveRun(makeBracketRun(`missed-${index}`, 60, {}, "6"));
+  }
+  await write("runs", { id: "not-a-run" });
+
+  const missed = await loadMissedEntries();
+  assert.equal(missed?.length, 60);
+  assert.equal(missed?.[0].givenAnswer, "6");
+  assert.equal(missed?.[0].categoryId, "classic");
+});
+
+test("the dashboard's rounds list every valid stored round, beyond the leaderboard's cap", async () => {
+  await seed();
+  const { logs, ...withoutLogs } = makeBracketRun("no-logs", 60);
+  assert.equal(logs.length, 1);
+  await write("runs", withoutLogs);
+  await write("runs", { id: "not-a-run" });
+
+  const rounds = await loadSprintRounds();
+  assert.equal(rounds?.length, 63);
+  assert.deepEqual(
+    rounds?.find(({ id }) => id === "classic-60"),
+    {
+      id: "classic-60",
+      endedAt: "2026-01-01T00:01:00.000Z",
+      duration: 60,
+      categoryId: "classic",
+      score: 1,
+      answered: 1,
+      correct: 1,
+      incorrect: 0,
+      accuracy: 100,
+      averageResponseTimeMs: 500,
+      elapsedMs: 60_000,
+      operations: { addition: { answered: 1, correct: 1, responseTimeMs: 500 } },
+    },
+  );
+  // Newest first: the two-minute rounds ended a minute after the others.
+  assert.deepEqual(rounds?.slice(0, 2).map(({ duration }) => duration), [120, 120]);
+});
+
+test("one round outside the leaderboard's list can be loaded with its log", async () => {
+  await seed();
+
+  assert.deepEqual(await loadRun("times-60-59"), makeBracketRun("times-60-59", 60, timesTables));
 });
 
 test("history is capped per duration while retaining best and recent runs", () => {
@@ -195,39 +307,6 @@ test("history is capped per duration while retaining best and recent runs", () =
     assert.equal(keptIds.has(`${duration}-recent-23`), true);
     assert.equal(keptIds.has(`${duration}-recent-1`), false);
   }
-});
-
-test("clearing all history sends an explicit delete-all request", async () => {
-  installFetch(async (input, init) => {
-    assert.equal(String(input), "/api/runs");
-    assert.equal(init?.method, "DELETE");
-    assert.deepEqual(JSON.parse(String(init?.body)), { all: true });
-    return Response.json({ ok: true, deleted: 74 });
-  });
-
-  assert.equal(await clearRuns(), 74);
-});
-
-test("clearing one bracket sends its category and duration", async () => {
-  installFetch(async (_input, init) => {
-    assert.deepEqual(JSON.parse(String(init?.body)), {
-      category: "times-tables",
-      duration: 60,
-    });
-    return Response.json({ ok: true, deleted: 7 });
-  });
-
-  assert.equal(await clearRuns({ categoryId: "times-tables", duration: 60 }), 7);
-});
-
-test("a failed clear resolves to null", async () => {
-  installFetch(async () => Response.json({ error: "nope" }, { status: 503 }));
-  assert.equal(await clearRuns(), null);
-
-  installFetch(async () => {
-    throw new TypeError("offline");
-  });
-  assert.equal(await clearRuns({ categoryId: "classic", duration: 120 }), null);
 });
 
 test("each category keeps its best runs even when another category fills the cap", () => {

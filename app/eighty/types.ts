@@ -282,7 +282,7 @@ export interface MissedQuestion {
  * ---------------------------------------------------------------------- */
 
 /* ------------------------------------------------------------------------
- * app/eighty/storage.ts exports (browser fetch wrappers around /api/eighty)
+ * app/eighty/storage.ts exports (attempts in IndexedDB, settings in localStorage)
  *
  *   type EightyLoadStatus = "ok" | "unavailable";
  *   function loadAttempts(): Promise<{ attempts: EightyAttempt[]; status: EightyLoadStatus }>; // newest first

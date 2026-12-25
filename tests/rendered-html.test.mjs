@@ -7,8 +7,11 @@ const appRoot = new URL("../app/", import.meta.url);
 const fallbackOrigin = "http://localhost:3000";
 
 function metadataOrigin() {
+  const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
   try {
-    const configured = new URL(process.env.SITE_URL ?? fallbackOrigin);
+    const configured = new URL(
+      process.env.SITE_URL ?? (vercelHost ? `https://${vercelHost}` : fallbackOrigin),
+    );
     return configured.protocol === "http:" || configured.protocol === "https:"
       ? configured.origin
       : fallbackOrigin;
@@ -21,37 +24,13 @@ function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-async function render() {
-  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}`);
-  const { default: worker } = await import(workerUrl.href);
-
-  return worker.fetch(
-    new Request("http://localhost/", {
-      headers: {
-        accept: "text/html",
-        "x-forwarded-host": "untrusted.example.test",
-        "x-forwarded-proto": "https",
-      },
-    }),
-    {
-      ASSETS: {
-        fetch: async () => new Response("Not found", { status: 404 }),
-      },
-    },
-    {
-      waitUntil() {},
-      passThroughOnException() {},
-    },
-  );
+/** The home page as `next build` prerendered it. */
+function render() {
+  return readFile(new URL("../.next/server/app/index.html", import.meta.url), "utf8");
 }
 
-test("server-renders the complete Arithmetic Sprint setup", async () => {
-  const response = await render();
-  assert.equal(response.status, 200);
-  assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
-
-  const html = await response.text();
+test("prerenders the complete Arithmetic Sprint setup", async () => {
+  const html = await render();
   const expectedOrigin = escapeRegExp(metadataOrigin());
 
   assert.match(
@@ -79,8 +58,6 @@ test("server-renders the complete Arithmetic Sprint setup", async () => {
       "i",
     ),
   );
-  assert.doesNotMatch(html, /https:\/\/untrusted\.example\.test/i);
-
   assert.match(html, /<h1[^>]*>Arithmetic Sprint<\/h1>/i);
   assert.match(html, /Choose your operations/i);
   for (const operation of [

@@ -7,8 +7,8 @@ ranges, choose addition, subtraction, multiplication, or division, and race a
 Press Esc to submit an answer and move on. A brief glow behind the
 next problem is green if you got it right and red if you didn't. When time runs
 out you get the full problem log, including the last
-unanswered prompt. Every finished round is saved to the app's D1 database, so
-scores survive browser restarts, reboots, and new app sessions.
+unanswered prompt. Every finished round is saved in your browser, so scores
+survive browser restarts and reboots. See [Where scores are kept](#where-scores-are-kept).
 
 ## Pages
 
@@ -31,7 +31,7 @@ choice, since accounts of the real test differ). Every question you don't reach
 in time costs 1 point, and there is no skipping. Pick an option with a click or
 the keys 1–4. After each answer the quiz shows the same green or red glow.
 
-Every finished attempt is saved to the same database.
+Every finished attempt is saved in your browser too.
 
 ## Dashboard
 
@@ -52,8 +52,8 @@ motion turned on in your system settings, the animations are off.
 
 ## Run locally
 
-Requires [Bun](https://bun.sh) and Node.js 22.13 or newer (Wrangler and the
-test runner still use Node under the hood).
+Built with [Next.js](https://nextjs.org). Requires [Bun](https://bun.sh) and
+Node.js 22.13 or newer (Next.js and the test runner use Node under the hood).
 
 ```bash
 bun install
@@ -64,7 +64,26 @@ Open `http://localhost:3000`.
 
 Run the checks with `bun run lint` and `bun run test`.
 
-The app is configured for local use. Saved rounds and quiz attempts are kept in
-the local `.wrangler` state directory and survive normal app restarts and reboots.
+## Where scores are kept
+
+Saved rounds and quiz attempts live in the browser's IndexedDB, on the device
+you play on. There is no server database and no account, so everyone who opens
+the site has their own scores.
+
+Scores stay through browser restarts and reboots. They are separate for each
+browser, browser profile and site address (`localhost` and a deployed site don't
+share them), and they are deleted if you clear the browser's site data. Private
+windows don't keep them. Safari also deletes them after seven days in which you
+use Safari without visiting the site.
+
+## Deploy to Vercel
+
+Import the repository at [vercel.com/new](https://vercel.com/new) and deploy; it
+is a standard Next.js app and needs no settings or environment variables. The
+home page is prerendered, and nothing runs on the server after that.
+
+Link previews use your Vercel production address. To use a different one, set
+`SITE_URL` (for example `https://example.com`) in the project's environment
+variables.
 
 <img width="825" height="999" alt="Screenshot 2026-09-02 at 8 46 29 PM" src="https://github.com/user-attachments/assets/fdbc6b45-cf8b-42ed-874f-780040bc603e" />

@@ -103,7 +103,7 @@ export default function DashboardScreen({
     view = (
       <div className="slab">
         <h2>{gameName} scores couldn’t be loaded</h2>
-        <p className="empty">Your saved scores are temporarily unavailable.</p>
+        <p className="empty">Your browser didn’t open the scores saved on this device.</p>
         <button className="btn hot" onClick={() => window.location.reload()} type="button">
           Try again
         </button>

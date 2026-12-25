@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { test } from "node:test";
 
 import {
   cloneDefaultSettings,
@@ -10,7 +10,8 @@ import {
   type Problem,
 } from "../app/game-domain.ts";
 import { getCategory, getCategoryForSettings, getRunCategory } from "../app/categories.ts";
-import { isGameRun, loadMissedEntries } from "../app/game-storage.ts";
+import { isGameRun, loadMissedEntries, saveRun } from "../app/game-storage.ts";
+import { write } from "../app/local-db.ts";
 import {
   createProblemDealer,
   listMissedProblems,
@@ -19,11 +20,9 @@ import {
   missedEntriesFromRun,
   missedRoundProblems,
 } from "../app/missed-problems.ts";
+import { removeBrowserDatabase, freshBrowserDatabaseEachTest } from "./browser-db.ts";
 
-const originalFetch = globalThis.fetch;
-afterEach(() => {
-  globalThis.fetch = originalFetch;
-});
+freshBrowserDatabaseEachTest();
 
 function minus(id: string, left: number, right: number): Problem {
   return {
@@ -188,13 +187,13 @@ test("misses replayed under an older section id count toward the grouped section
   assert.equal(entry.runCategoryId, `missed:${subtractionId}`);
 });
 
-test("loading skips invalid entries and reports failure as null", async () => {
-  globalThis.fetch = async (input) => {
-    assert.equal(String(input), "/api/missed");
-    return Response.json({ missed: [entries[0], null, { ...entries[1], problem: {} }] });
-  };
-  assert.deepEqual(await loadMissedEntries(), [entries[0]]);
+test("loading reads the misses out of every saved round, and reports failure as null", async () => {
+  for (const run of [subtraction1, subtraction2, classic]) assert.equal(await saveRun(run), true);
+  await write("runs", { ...classic, id: "tampered", score: 99 });
 
-  globalThis.fetch = async () => Response.json({}, { status: 503 });
+  const byId = (left: { id: string }, right: { id: string }) => left.id.localeCompare(right.id);
+  assert.deepEqual((await loadMissedEntries())?.sort(byId), [...entries].sort(byId));
+
+  removeBrowserDatabase();
   assert.equal(await loadMissedEntries(), null);
 });

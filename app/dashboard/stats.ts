@@ -101,7 +101,7 @@ function isTally(value: unknown): value is OperationTally {
   );
 }
 
-/** Accepts only well-formed rounds (used on the server response). */
+/** Accepts only well-formed rounds. */
 export function isSprintRound(value: unknown): value is SprintRound {
   return (
     isRecord(value) &&

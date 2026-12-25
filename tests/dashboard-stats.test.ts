@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { test } from "node:test";
 
 import {
   isSprintRound,
@@ -24,15 +24,14 @@ import {
   type GameRun,
   type Problem,
 } from "../app/game-domain.ts";
-import { loadRun, loadSprintRounds } from "../app/game-storage.ts";
+import { loadRun, loadSprintRounds, saveRun } from "../app/game-storage.ts";
+import { write } from "../app/local-db.ts";
+import { removeBrowserDatabase, freshBrowserDatabaseEachTest } from "./browser-db.ts";
 
 // Clocks change here on 8 March and 1 November 2026, so days are not all 24 hours.
 process.env.TZ = "America/New_York";
 
-const originalFetch = globalThis.fetch;
-afterEach(() => {
-  globalThis.fetch = originalFetch;
-});
+freshBrowserDatabaseEachTest();
 
 /** Local time in 2026. */
 function local(month: number, day: number, hour = 12, minute = 0): Date {
@@ -442,47 +441,30 @@ test("every round counts, however many share one length", () => {
 
 /* Loading */
 
-function respondWith(body: unknown, status = 200): string[] {
-  const urls: string[] = [];
-  globalThis.fetch = async (input) => {
-    urls.push(String(input));
-    return typeof body === "string" ? new Response(body, { status }) : Response.json(body, { status });
-  };
-  return urls;
-}
+test("loadSprintRounds summarises every saved round, with no cap", async () => {
+  const runs = Array.from({ length: 65 }, (_, index) => makeRun(`r${index}`, [[plus, "5", 400]]));
+  for (const run of runs) assert.equal(await saveRun(run), true);
+  await write("runs", { id: "bad" });
 
-test("loadSprintRounds keeps the valid rounds, with no cap", async () => {
-  const rounds = Array.from({ length: 65 }, (_, index) => makeRound(`r${index}`));
-  const urls = respondWith({ rounds: [...rounds, { id: "bad" }, null] });
-  assert.deepEqual(await loadSprintRounds(), rounds);
-  assert.deepEqual(urls, ["/api/rounds"]);
+  const byId = (left: SprintRound, right: SprintRound) => left.id.localeCompare(right.id);
+  assert.deepEqual(
+    (await loadSprintRounds())?.sort(byId),
+    runs.map(sprintRoundFromRun).sort(byId),
+  );
 });
 
-test("loadRun asks for one id, escaped, and checks what comes back", async () => {
-  const run = makeRun("run", [[plus, "5", 400]]);
-  const urls = respondWith({ run });
-  assert.deepEqual(await loadRun("a&b=c"), JSON.parse(JSON.stringify(run)));
-  assert.deepEqual(urls, ["/api/runs?id=a%26b%3Dc"]);
+test("loadRun finds one round by id and checks what comes back", async () => {
+  const run = makeRun("a&b=c", [[plus, "5", 400]]);
+  await saveRun(run);
+  await write("runs", { ...run, id: "tampered", score: 99 });
 
-  respondWith({ run: { ...run, score: 99 } });
+  assert.deepEqual(await loadRun("a&b=c"), run);
+  assert.equal(await loadRun("tampered"), null);
+  assert.equal(await loadRun("missing"), null);
+});
+
+test("both loaders resolve to null when the browser has no database", async () => {
+  removeBrowserDatabase();
   assert.equal(await loadRun("run"), null);
-});
-
-test("both loaders resolve to null on any failure", async () => {
-  const failures = [
-    () => respondWith({ error: "Run not found." }, 404),
-    () => respondWith({ error: "down" }, 503),
-    () => respondWith("not json"),
-    () => respondWith({ something: "else" }),
-    () => {
-      globalThis.fetch = async () => {
-        throw new TypeError("offline");
-      };
-    },
-  ];
-  for (const fail of failures) {
-    fail();
-    assert.equal(await loadRun("run"), null);
-    assert.equal(await loadSprintRounds(), null);
-  }
+  assert.equal(await loadSprintRounds(), null);
 });

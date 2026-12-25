@@ -11,9 +11,10 @@ import type {
   Problem,
 } from "./game-domain.ts";
 import { getRunCategory, type CategoryId } from "./categories.ts";
-import { isSprintRound } from "./dashboard/stats.ts";
+import { sprintRoundFromRun } from "./dashboard/stats.ts";
 import type { SprintRound } from "./dashboard/types.ts";
-import type { MissedEntry } from "./missed-problems.ts";
+import { readAll, readOne, removeWhere, write } from "./local-db.ts";
+import { missedEntriesFromRun, type MissedEntry } from "./missed-problems.ts";
 
 export const MAX_SAVED_RUNS = 200;
 export const MAX_SAVED_RUNS_PER_DURATION = 40;
@@ -29,16 +30,13 @@ const OPERATIONS = [
 ] as const;
 const LOG_STATUSES = ["correct", "incorrect", "unanswered"] as const;
 
-export type StorageLoadStatus =
-  | "ok"
-  | "empty"
-  | "recovered"
-  | "corrupt"
-  | "unavailable";
+export type StorageLoadStatus = "ok" | "empty" | "recovered" | "unavailable";
 
 export interface LoadRunsResult {
+  /** The leaderboard's capped selection, newest first. */
   runs: GameRun[];
   status: StorageLoadStatus;
+  /** Stored records that are not valid rounds. */
   rejectedCount: number;
 }
 
@@ -348,51 +346,50 @@ export function normalizeRuns(values: readonly unknown[]): {
   };
 }
 
+/*
+ * Saved rounds live in this browser's IndexedDB (see local-db.ts), one record
+ * per round with its full problem log. Nothing is ever trimmed from it:
+ * normalizeRuns only decides what the leaderboard shows.
+ */
+
+let pendingRead: Promise<unknown[]> | null = null;
+
+/**
+ * Every stored record. The loaders below all start together when the app
+ * opens, so calls made while a read is under way share it.
+ */
+function readStoredRuns(): Promise<unknown[]> {
+  pendingRead ??= readAll("runs").finally(() => {
+    pendingRead = null;
+  });
+  return pendingRead;
+}
+
+/** Every stored round that is still valid, newest first, without the leaderboard's cap. */
+async function readValidRuns(): Promise<GameRun[]> {
+  return (await readStoredRuns()).filter(isGameRun).sort(newestFirst);
+}
+
 export async function loadRunsWithStatus(): Promise<LoadRunsResult> {
+  let stored: unknown[];
   try {
-    const response = await fetch("/api/runs", {
-      headers: { accept: "application/json" },
-      cache: "no-store",
-    });
-    if (!response.ok) {
-      return { runs: [], status: "unavailable", rejectedCount: 0 };
-    }
-
-    const payload: unknown = await response.json();
-    if (!isRecord(payload) || !Array.isArray(payload.runs)) {
-      return { runs: [], status: "corrupt", rejectedCount: 0 };
-    }
-
-    const result = normalizeRuns(payload.runs);
-    return {
-      ...result,
-      status:
-        result.rejectedCount > 0
-          ? "recovered"
-          : result.runs.length === 0
-            ? "empty"
-            : "ok",
-    };
+    stored = await readStoredRuns();
   } catch {
     return { runs: [], status: "unavailable", rejectedCount: 0 };
   }
+
+  const valid = stored.filter(isGameRun);
+  const rejectedCount = stored.length - valid.length;
+  const { runs } = normalizeRuns(valid);
+  return {
+    runs,
+    status: rejectedCount > 0 ? "recovered" : runs.length === 0 ? "empty" : "ok",
+    rejectedCount,
+  };
 }
 
 export async function loadRuns(): Promise<GameRun[]> {
   return (await loadRunsWithStatus()).runs;
-}
-
-function isMissedEntry(value: unknown): value is MissedEntry {
-  return (
-    isRecord(value) &&
-    isNonEmptyString(value.id) &&
-    isProblem(value.problem) &&
-    typeof value.givenAnswer === "string" &&
-    isNonNegativeFiniteNumber(value.missedAtMs) &&
-    isNonEmptyString(value.categoryId) &&
-    isNonEmptyString(value.runCategoryId) &&
-    isDuration(value.duration)
-  );
 }
 
 /**
@@ -401,14 +398,7 @@ function isMissedEntry(value: unknown): value is MissedEntry {
  */
 export async function loadMissedEntries(): Promise<MissedEntry[] | null> {
   try {
-    const response = await fetch("/api/missed", {
-      headers: { accept: "application/json" },
-      cache: "no-store",
-    });
-    if (!response.ok) return null;
-    const payload: unknown = await response.json();
-    if (!isRecord(payload) || !Array.isArray(payload.missed)) return null;
-    return payload.missed.filter(isMissedEntry);
+    return (await readValidRuns()).flatMap(missedEntriesFromRun);
   } catch {
     return null;
   }
@@ -421,41 +411,33 @@ export interface ClearScope {
 }
 
 /**
- * Permanently deletes saved runs on the server: every run when `scope` is
- * omitted, otherwise every stored run in that bracket (including ones the
+ * Permanently deletes saved rounds from this browser: every one when `scope`
+ * is omitted, otherwise every stored round in that bracket (including ones the
  * app isn't currently showing). Resolves to the number deleted, or null on
  * failure.
  */
 export async function clearRuns(scope?: ClearScope): Promise<number | null> {
   try {
-    const response = await fetch("/api/runs", {
-      method: "DELETE",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(
-        scope ? { category: scope.categoryId, duration: scope.duration } : { all: true },
-      ),
-    });
-    if (!response.ok) return null;
-    const payload: unknown = await response.json().catch(() => null);
-    const deleted = isRecord(payload) ? payload.deleted : undefined;
-    return typeof deleted === "number" && Number.isSafeInteger(deleted) && deleted >= 0
-      ? deleted
-      : 0;
+    return await removeWhere(
+      "runs",
+      (record) =>
+        scope === undefined ||
+        (isGameRun(record) &&
+          record.duration === scope.duration &&
+          getRunCategory(record).id === scope.categoryId),
+    );
   } catch {
     return null;
   }
 }
 
+/** Resolves to whether the round was stored. */
 export async function saveRun(run: GameRun): Promise<boolean> {
   if (!isGameRun(run)) return false;
 
   try {
-    const response = await fetch("/api/runs", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(run),
-    });
-    return response.ok;
+    await write("runs", run);
+    return true;
   } catch {
     return false;
   }
@@ -464,13 +446,8 @@ export async function saveRun(run: GameRun): Promise<boolean> {
 /** One saved round with its problem log, or null when it's missing or can't be loaded. */
 export async function loadRun(id: string): Promise<GameRun | null> {
   try {
-    const response = await fetch(`/api/runs?id=${encodeURIComponent(id)}`, {
-      headers: { accept: "application/json" },
-      cache: "no-store",
-    });
-    if (!response.ok) return null;
-    const payload: unknown = await response.json();
-    return isRecord(payload) && isGameRun(payload.run) ? payload.run : null;
+    const record = await readOne("runs", id);
+    return isGameRun(record) ? record : null;
   } catch {
     return null;
   }
@@ -479,14 +456,7 @@ export async function loadRun(id: string): Promise<GameRun | null> {
 /** Every saved round without its log, including those the leaderboard's cap leaves out; null on failure. */
 export async function loadSprintRounds(): Promise<SprintRound[] | null> {
   try {
-    const response = await fetch("/api/rounds", {
-      headers: { accept: "application/json" },
-      cache: "no-store",
-    });
-    if (!response.ok) return null;
-    const payload: unknown = await response.json();
-    if (!isRecord(payload) || !Array.isArray(payload.rounds)) return null;
-    return payload.rounds.filter(isSprintRound);
+    return (await readValidRuns()).map(sprintRoundFromRun);
   } catch {
     return null;
   }

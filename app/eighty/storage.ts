@@ -1,9 +1,9 @@
-/** Browser-side access to saved "80 in 8" attempts (/api/eighty) and quiz settings. */
+/** Saved "80 in 8" attempts (this browser's IndexedDB) and quiz settings (localStorage). */
+import { readAll, removeWhere, write } from "../local-db.ts";
 import { isEightyAttempt, normalizeAttempts } from "./domain.ts";
 import { DEFAULT_EIGHTY_SETTINGS } from "./types.ts";
 import type { EightyAttempt, EightySettings } from "./types.ts";
 
-const ATTEMPTS_PATH = "/api/eighty";
 const SETTINGS_KEY = "arithmetic-sprint:eighty-settings";
 
 export type EightyLoadStatus = "ok" | "unavailable";
@@ -18,58 +18,34 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Every saved attempt, newest first. Never rejects. */
+/** Every saved attempt that is still valid, newest first. Never rejects. */
 export async function loadAttempts(): Promise<LoadAttemptsResult> {
   try {
-    const response = await fetch(ATTEMPTS_PATH, {
-      headers: { accept: "application/json" },
-      cache: "no-store",
-    });
-    if (!response.ok) return { attempts: [], status: "unavailable" };
-
-    const payload: unknown = await response.json();
-    if (!isRecord(payload) || !Array.isArray(payload.attempts)) {
-      return { attempts: [], status: "unavailable" };
-    }
-    return { attempts: normalizeAttempts(payload.attempts), status: "ok" };
+    return { attempts: normalizeAttempts(await readAll("eightyAttempts")), status: "ok" };
   } catch {
     return { attempts: [], status: "unavailable" };
   }
 }
 
-/** Resolves to whether the server stored the attempt. */
+/** Resolves to whether the attempt was stored. */
 export async function saveAttempt(attempt: EightyAttempt): Promise<boolean> {
   if (!isEightyAttempt(attempt)) return false;
 
   try {
-    const response = await fetch(ATTEMPTS_PATH, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(attempt),
-    });
-    return response.ok;
+    await write("eightyAttempts", attempt);
+    return true;
   } catch {
     return false;
   }
 }
 
 /**
- * Permanently deletes every saved attempt. Resolves to the number deleted,
- * or null on failure.
+ * Permanently deletes every saved attempt from this browser. Resolves to the
+ * number deleted, or null on failure.
  */
 export async function clearAttempts(): Promise<number | null> {
   try {
-    const response = await fetch(ATTEMPTS_PATH, {
-      method: "DELETE",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ all: true }),
-    });
-    if (!response.ok) return null;
-    const payload: unknown = await response.json().catch(() => null);
-    const deleted = isRecord(payload) ? payload.deleted : undefined;
-    return typeof deleted === "number" && Number.isSafeInteger(deleted) && deleted >= 0
-      ? deleted
-      : 0;
+    return await removeWhere("eightyAttempts", () => true);
   } catch {
     return null;
   }

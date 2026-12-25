@@ -51,7 +51,7 @@ interface SprintStore {
   openRunById: (id: string) => Promise<GameRun | null>;
   /** Adds a finished round everywhere, opens its results and saves it. */
   finishRun: (run: GameRun) => void;
-  /** Deletes on the server. Resolves to the number deleted, or null on failure. */
+  /** Deletes from this browser's storage. Resolves to the number deleted, or null on failure. */
   clear: (scope?: ClearScope) => Promise<number | null>;
 }
 
@@ -94,10 +94,7 @@ export function useOpenRound(): (id: string) => Promise<boolean> {
 
 function getStorageNotice(status: StorageLoadStatus, rejectedCount: number): string | null {
   if (status === "unavailable") {
-    return "Your scores are temporarily unavailable. New rounds will still work.";
-  }
-  if (status === "corrupt") {
-    return "Saved rounds couldn’t be loaded. New rounds will still work.";
+    return "Saved rounds couldn’t be loaded from this browser. New rounds will still work.";
   }
   if (status === "recovered") {
     return `Your scores loaded, but ${rejectedCount} invalid ${rejectedCount === 1 ? "round was" : "rounds were"} skipped.`;
