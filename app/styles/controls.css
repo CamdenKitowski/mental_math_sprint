@@ -12,7 +12,7 @@
 .note { color: var(--bone-2); font-size: var(--t-xs); }
 
 /* ---------- Buttons: small solids with a visible underside ---------- */
-.btn { --face: #283653; --under: #0f1930; --ink: var(--bone);
+.btn { --face: var(--solid); --under: var(--solid-under); --ink: var(--bone);
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s4); border: 0;
   border-radius: var(--r-ctl); background: var(--face); color: var(--ink); font-weight: 600; text-decoration: none; white-space: nowrap;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 4px 0 var(--under); transform: translateY(0); transition: transform 90ms, box-shadow 90ms, background 160ms; }
@@ -20,9 +20,9 @@
 .btn:active { transform: translateY(4px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 0 0 var(--under); }
 .btn.hot { --face: var(--hot); --under: var(--hot-under); --ink: var(--on-hot); }
 .btn.big { min-height: 64px; font-size: var(--t-lg); font-stretch: var(--wide); font-weight: 700; padding: 0 var(--s6);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 7px 0 var(--under), 0 16px 50px -8px rgba(90, 161, 254, .45); margin-bottom: 7px; }
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 7px 0 var(--under), 0 16px 50px -8px rgba(74, 151, 255, .55); margin-bottom: 7px; }
 .btn.big:active { transform: translateY(7px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 0 0 var(--under); }
-.btn[aria-disabled=true] { --face: #283653; --under: #0f1930; --ink: var(--bone-2); box-shadow: 0 4px 0 var(--under); cursor: not-allowed; }
+.btn[aria-disabled=true] { --face: var(--solid); --under: var(--solid-under); --ink: var(--bone-2); box-shadow: 0 4px 0 var(--under); cursor: not-allowed; }
 .link { background: none; border: 0; padding: var(--s1) 0; color: var(--bone); text-decoration: underline; text-decoration-color: var(--bone-3); text-underline-offset: 3px; white-space: nowrap; }
 .link:hover { text-decoration-color: var(--hot); }
 kbd { font: 600 .8em/1 var(--font); border: 1px solid currentColor; border-radius: 3px; padding: .25em .45em; }
@@ -35,7 +35,7 @@ kbd { font: 600 .8em/1 var(--font); border: 1px solid currentColor; border-radiu
 .seg input:hover + span { color: var(--bone); }
 .seg input:disabled { cursor: not-allowed; }
 .seg input:disabled + span { color: var(--bone-3); opacity: .55; }
-.seg input:checked + span { background: var(--bone); color: var(--on-bone); font-weight: 650; box-shadow: 0 2px 0 #7f8a96; }
+.seg input:checked + span { background: var(--pick); color: var(--bone); font-weight: 650; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 2px 0 var(--pick-under); }
 .seg input:focus-visible + span { outline: 2px solid var(--bone); outline-offset: 3px; }
 
 /* ---------- Switch ---------- */
@@ -74,12 +74,12 @@ td .fr { font-size: .88em; }
 
 /* ---------- Dialog ---------- */
 dialog { margin: auto; border: 1px solid var(--glass-line); border-top-color: var(--glass-lip); border-radius: var(--r-slab); background: var(--smoke-strong); color: var(--bone); padding: var(--s5); max-width: min(26.25rem, calc(100vw - 2rem)); box-shadow: 0 var(--thick) 0 -1px var(--glass-under), var(--shadow); }
-dialog::backdrop { background: rgba(2, 5, 13, .55); }
+dialog::backdrop { background: rgba(0, 0, 0, .6); }
 dialog h2 { font-size: var(--t-lg); font-weight: 700; font-stretch: 115%; } dialog p { color: var(--bone-2); margin: var(--s2) 0 var(--s5); }
 .acts { display: flex; flex-wrap: wrap; gap: var(--s3); }
 
 /* ---------- Tooltip ---------- */
-.tip { position: fixed; z-index: 20; left: 0; top: 0; max-width: min(22rem, calc(100vw - 16px)); overflow-wrap: anywhere; pointer-events: none; white-space: pre-line; background: #dde9f6; color: var(--on-bone); font-weight: 550; font-size: var(--t-xs); line-height: 1.45; padding: .5rem .7rem; border-radius: var(--r-ctl); box-shadow: 0 4px 0 #7f8a96, 0 16px 30px rgba(0, 0, 0, .5); }
+.tip { position: fixed; z-index: 20; left: 0; top: 0; max-width: min(22rem, calc(100vw - 16px)); overflow-wrap: anywhere; pointer-events: none; white-space: pre-line; background: var(--bone); color: var(--on-bone); font-weight: 550; font-size: var(--t-xs); line-height: 1.45; padding: .5rem .7rem; border-radius: var(--r-ctl); box-shadow: 0 4px 0 #82868d, 0 16px 30px rgba(0, 0, 0, .5); }
 .tip[hidden] { display: none; }
 
 /* ---------- Sortable table headings ---------- */
@@ -110,7 +110,7 @@ dialog h2 { font-size: var(--t-lg); font-weight: 700; font-stretch: 115%; } dial
 
 /* ---------- Preferences ---------- */
 @media (prefers-reduced-transparency: reduce) {
-  :root { --smoke: var(--room-up); --smoke-strong: var(--room-up); --trough: #050a17; }
+  :root { --smoke: var(--room-up); --smoke-strong: var(--room-up); --trough: #000; }
   .slab { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 /* Forced colours drop the backgrounds that show what is picked. */

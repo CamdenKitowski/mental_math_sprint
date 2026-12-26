@@ -4,9 +4,9 @@
 .options { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s4); width: min(1180px, 100%); margin: 0 auto; }
 .opt { display: grid; grid-area: auto; }
 .optwrap { display: grid; min-width: 0; } .optwrap > * { grid-area: 1 / 1; }
-.opt { grid-template-rows: auto 1fr; justify-items: center; gap: var(--s2); min-height: 150px; padding: var(--s3); border: 1px solid var(--glass-line); border-top-color: var(--glass-lip); border-radius: var(--r-slab); background: rgba(18, 29, 54, .86);
+.opt { grid-template-rows: auto 1fr; justify-items: center; gap: var(--s2); min-height: 150px; padding: var(--s3); border: 1px solid var(--glass-line); border-top-color: var(--glass-lip); border-radius: var(--r-slab); background: rgba(20, 21, 24, .9);
   box-shadow: 0 var(--thick) 0 -1px var(--glass-under), var(--shadow); transition: transform 90ms, box-shadow 90ms, background 120ms; }
-.pointing .opt:hover { background: rgba(43, 56, 86, .9); }
+.pointing .opt:hover { background: rgba(51, 54, 60, .95); }
 .opt:active { transform: translateY(var(--thick)); box-shadow: 0 0 0 var(--glass-under); }
 .opt kbd { justify-self: start; color: var(--bone-2); font-size: var(--t-xs); }
 .opt .val { align-self: center; font-size: clamp(1.7rem, 3.6vw, 3.2rem); font-weight: 620; font-stretch: 115%; line-height: 1.1; padding-bottom: var(--s4); }

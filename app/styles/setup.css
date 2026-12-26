@@ -7,8 +7,8 @@
 .sign .space { flex: 1; min-height: 0; display: grid; place-items: center; }
 .sign .space svg { height: 74%; max-width: 78%; overflow: visible; display: none; }
 .nogl .sign .space svg { display: block; }
-.sign svg .side { fill: #1c2945; } .sign svg .face { fill: #3b4968; stroke: rgba(221, 233, 246, .35); stroke-width: 1; }
-.sign[aria-pressed=true] svg .side { fill: var(--hot-under); } .sign[aria-pressed=true] svg .face { fill: var(--hot); }
+.sign svg .side { fill: #1d1f22; } .sign svg .face { fill: #3a3d43; stroke: rgba(255, 255, 255, .3); stroke-width: 1; }
+.sign[aria-pressed=true] svg .side { fill: var(--hot-under); } .sign[aria-pressed=true] svg .face { fill: #14294d; stroke: var(--hot); stroke-width: 3; }
 .sign .name { font-weight: 600; font-stretch: 115%; font-size: var(--t-md); color: var(--bone-2); display: flex; align-items: center; justify-content: center; gap: .5em; line-height: 1.3; }
 .sign .tick { width: 16px; height: 16px; border: 1.5px solid var(--bone-3); border-radius: 3px; flex: none; display: grid; place-items: center; }
 .sign .tick .ico { width: 10px; height: 10px; stroke-width: 4; opacity: 0; }
@@ -26,8 +26,8 @@
 .presets { display: grid; gap: 2px; margin: 0 calc(var(--s3) * -1); }
 .preset { display: grid; grid-template-columns: 1fr auto; gap: 0 var(--s3); align-items: baseline; text-align: left; background: none; border: 0; padding: .6rem var(--s3); border-radius: var(--r-ctl); }
 .preset b { font-weight: 600; font-size: var(--t-md); } .preset span { color: var(--bone-2); font-size: var(--t-xs); }
-.preset:hover { background: rgba(221, 233, 246, .07); }
-.preset[aria-pressed=true] { background: var(--bone); color: var(--on-bone); box-shadow: 0 3px 0 #7f8a96; } .preset[aria-pressed=true] span { color: #3b4968; }
+.preset:hover { background: rgba(255, 255, 255, .07); }
+.preset[aria-pressed=true] { background: var(--pick); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 3px 0 var(--pick-under); } .preset[aria-pressed=true] span { color: #dce6f5; }
 @media (forced-colors: active) { .preset[aria-pressed=true] { forced-color-adjust: none; } }
 .range + .range { margin-top: var(--s4); }
 .range legend { font-weight: 600; margin-bottom: var(--s2); }
@@ -36,8 +36,9 @@
 .range:disabled { opacity: .45; }
 .range .lab { color: var(--bone-2); }
 .pair { display: flex; align-items: center; gap: var(--s2); color: var(--bone-2); }
-.pair input { width: 5.2rem; height: 40px; text-align: center; font-weight: 600; font-size: var(--t-md); background: var(--trough); border: 1px solid var(--glass-line); border-bottom-color: var(--bone-3); border-radius: var(--r-ctl); color: var(--bone); }
+.pair input { width: 5.2rem; height: 40px; text-align: center; font-weight: 600; font-size: var(--t-md); background: #000; border: 1px solid var(--solid); border-bottom-color: #6b7078; border-radius: var(--r-ctl); color: var(--bone); }
 .pair input[aria-invalid=true] { border-color: var(--hot); box-shadow: 0 0 0 1px var(--hot); }
+.console > .go { background: rgba(255, 255, 255, .035); }
 .go { display: flex; flex-direction: column; gap: var(--s4); }
 .go h2 { margin-bottom: calc(var(--s2) * -1); }
 .go .seg { width: 100%; } .go .seg span { padding-inline: .35rem; }

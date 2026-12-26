@@ -4,7 +4,7 @@
 .live { max-width: none; min-height: 100vh; min-height: 100dvh; padding-bottom: var(--s5); overflow: clip; display: grid; grid-template-rows: auto 1fr auto; }
 /* The announcement after the screen would add 1px of scroll to a full-height page. */
 .live ~ .visually-hidden { top: 0; }
-.time { position: fixed; top: 0; left: 0; right: 0; height: 4px; background: rgba(221, 233, 246, .1); z-index: 4; }
+.time { position: fixed; top: 0; left: 0; right: 0; height: 4px; background: rgba(255, 255, 255, .1); z-index: 4; }
 .time i { display: block; height: 100%; background: var(--bone); transform-origin: 0 50%; }
 /* Runs for the length of the round (set inline). A leaving copy would restart it, so it holds still there. */
 .time .drain { animation: drain linear forwards; }
@@ -34,7 +34,7 @@
 .answer { display: flex; flex-direction: column; align-items: center; gap: var(--s3); margin-top: var(--s4); }
 .answer label { color: var(--bone-2); }
 .answer input { width: min(6.2ch, 80vw); text-align: center; font-size: clamp(3rem, 9vh, 5.5rem); font-weight: 600; font-stretch: 115%; line-height: 1; padding: .12em .1em; color: var(--bone); caret-color: var(--hot);
-  background: linear-gradient(rgba(3, 6, 16, .15), rgba(3, 6, 16, .6)); border: 0; border-bottom: 5px solid var(--bone); border-radius: var(--r-ctl) var(--r-ctl) 0 0; }
+  background: linear-gradient(rgba(0, 0, 0, .2), rgba(0, 0, 0, .7)); border: 0; border-bottom: 5px solid var(--bone); border-radius: var(--r-ctl) var(--r-ctl) 0 0; }
 .answer input:focus { outline: none; border-bottom-color: var(--hot); }
 .answer .hint { min-height: 1.5em; color: var(--bone-2); } .answer .hint.bad { color: var(--hot); font-weight: 600; }
 

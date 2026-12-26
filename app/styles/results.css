@@ -33,13 +33,13 @@
 .stack .ledger tr > :not(:last-child) { padding-right: var(--s3); }
 .stack .ledger th:first-child { width: 35%; }
 .stack .ledger th:last-child { width: 23%; }
-.ledger th { background: rgba(221, 233, 246, .05); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+.ledger th { background: rgba(255, 255, 255, .05); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 .problem-log td:first-child, .ledger .unseen, .ledger .unanswered td { color: var(--bone-2); }
 .ledger td.sum { font-size: var(--t-md); }
 .ledger .state { font-weight: 600; }
 .ledger .took { white-space: nowrap; }
 .ledger .took.slow { color: var(--slow); }
-.ledger tbody tr:hover { background: rgba(90, 161, 254, .08); }
+.ledger tbody tr:hover { background: rgba(255, 255, 255, .05); }
 .ledger .show-all { margin-bottom: calc(var(--s5) + 4px); }
 .answers { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 .6em; }
 .answers strong { font-weight: 650; }

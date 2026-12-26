@@ -35,7 +35,7 @@ void main() {
   vec3 rd = normalize(uF + uR * (vUv.x - uShift) * uTan.x + uU * vUv.y * uTan.y);
   vec3 c = uRoom * (1. + 3. * smoothstep(-.3, .6, rd.y));
   /* spill from the two lights, very soft */
-  c += uHot  * .030 * pow(max(dot(rd, normalize(vec3(-.62, .22, -.8))), 0.), 9.);
+  c += uHot  * .022 * pow(max(dot(rd, normalize(vec3(-.62, .22, -.8))), 0.), 9.);
   c += uCool * .018 * pow(max(dot(rd, normalize(vec3(.66, .34, -.8))), 0.), 8.);
   /* floor with a pool of each light */
   if (rd.y < -.004) {
@@ -43,24 +43,26 @@ void main() {
     float far = exp(-length(p - uEye.xz) * .045);
     float cx = floor(p.x / 26. + .5) * 26.;
     vec2 a = (p - vec2(cx - 4., 0.)) * vec2(.20, .28), b = (p - vec2(cx + 4., -1.)) * vec2(.18, .26);
-    c += far * (uHot * .085 * exp(-dot(a, a)) + uCool * .034 * exp(-dot(b, b)));
+    c += far * (uHot * .070 * exp(-dot(a, a)) + uCool * .034 * exp(-dot(b, b)));
   }
   c += uHot * uAlarm * .05 * dot(vUv, vUv);
   gl_FragColor = vec4(tone(c * uDim) + (hash(gl_FragCoord.xy) - .5) / 160., 1.);
 }`;
 
 const SOLID_HEAD = `
-attribute vec3 aPos, aNor; uniform mat4 uVP; varying vec3 vN, vP, vO; varying vec2 vLit;`;
+attribute vec3 aPos, aNor; uniform mat4 uVP; varying vec3 vN, vP, vO; varying vec2 vLit; varying float vFill;`;
 
 export const SOLID_VS = SOLID_HEAD + `
 attribute vec2 aTile; uniform mat4 uM; uniform vec2 uLit; uniform float uField, uTime, uShow;
 void main() {
-  vec3 p = aPos; vLit = uLit; vO = aPos;
+  vec3 p = aPos; vLit = uLit; vO = aPos; vFill = uField;
   if (uField > .5) {
     vO = vec3(0., -.2, 0.);
     float right = step(.5, aTile.x) * step(aTile.x, 1.5), wrong = step(1.5, aTile.x);
     p.y += (.10 * sin(uTime * .9 + aTile.y) + (right * .20 - wrong * .06)) ;
-    vLit = vec2(right * .8 + wrong * 1., wrong) * uShow;
+    /* black glass with lit edges, like the signs, until the tiles show their answers */
+    vLit = mix(vec2(mix(.85, .22, smoothstep(.8, 1., aNor.y)), 1.), vec2(right * .8 + wrong * 1., wrong), uShow);
+    vFill = uShow;
   }
   vec4 w = uM * vec4(p, 1.);
   vP = w.xyz; vN = mat3(uM[0].xyz, uM[1].xyz, uM[2].xyz) * aNor;
@@ -74,14 +76,15 @@ void main() {
   float s = length(aSpin), a = uT * s; vec3 k = aSpin / s;
   float shrink = 1. - smoothstep(.55, 1., uT);
   vP = uAt + aDir * uT * uSize + vec3(0., -1.6 * uT * uT, 0.) + turn(aPos, k, a) * shrink;
-  vN = turn(aNor, k, a); vLit = uLit; vO = aPos * 2.5;
+  vN = turn(aNor, k, a); vLit = uLit; vO = aPos * 2.5; vFill = 1.;
   gl_Position = uVP * vec4(vP, 1.);
 }`;
 
 export const BACK_FS = PRECISION + `varying vec3 vN, vP; varying vec2 vLit; void main() { gl_FragColor = vec4(normalize(vN) * .5 + .5, 1.); }`;
 /** Two-surface refraction: in through the front, out through the stored back face, split by colour. */
 export const GLASS_FS = PRECISION + STUDIO + `
-varying vec3 vN, vP, vO; varying vec2 vLit;
+/* 0: black glass lit only at its edges (the signs); 1: lit right through (tiles and shards) */
+varying vec3 vN, vP, vO; varying vec2 vLit; varying float vFill;
 uniform sampler2D uBack; uniform vec2 uRes; uniform vec3 uEye, uBone; uniform float uDim;
 vec3 leave(vec3 r, vec3 nb, float ior) { vec3 o = refract(r, nb, ior); return dot(o, o) < .01 ? reflect(r, nb) : o; }
 void main() {
@@ -95,14 +98,18 @@ void main() {
   vec3 through = vec3(studio(leave(r, nb, 1.465)).r, studio(leave(r, nb, 1.48)).g, studio(leave(r, nb, 1.495)).b);
   float edge = 1. - ndv;
   vec3 lamp = mix(uBone, uHot, vLit.y);
-  vec3 col = through * mix(vec3(.62, .58, .54), vec3(.30, .28, .27), edge);     /* smoked glass */
+  vec3 col = through * mix(vec3(mix(.30, .58, vFill)), vec3(.28), edge);     /* smoked glass */
   col += studio(reflect(v, n)) * fres * mix(vec3(1.5), lamp * 1.5 + .35, vLit.x * vLit.y * .8);
   col += uCool * .010 * (1. + n.y);                                             /* body, so the shape reads */
+  /* unlit glass: deep blue for signs switched off, grey for questions not reached */
+  vec3 unlit = dot(col, vec3(.21, .72, .07)) * mix(vec3(.30, .62, 1.45), vec3(1.), vFill);
+  unlit += vec3(.004, .016, .060) * (1. - vFill);
+  col = mix(unlit, col, smoothstep(0., .4, vLit.x));
   /* lit glass: a lamp below and behind, brightest in the bevels, with the back edges showing through */
   float sweep = smoothstep(1.1, -1.1, vO.x * .45 + vO.y * .9);
   float inner = bk.a > .5 ? pow(1. - abs(dot(nb, v)), 1.4) : 0.;
   col = mix(col, col * (lamp * .9 + .25), vLit.x * .55);
-  col += lamp * vLit.x * (.035 + .46 * sweep * sweep + .55 * inner + 1.15 * pow(edge, 1.5));
+  col += lamp * vLit.x * (mix(.02, .035, vFill) + mix(.34, .46, vFill) * sweep * sweep + mix(.40, .55, vFill) * inner + 1.15 * pow(edge, 1.5));
   col += (uCool * .5 + uBone * .5) * vLit.x * .9 * pow(max(dot(reflect(v, n), normalize(vec3(.35, .75, .55))), 0.), 40.);
   float fog = smoothstep(18., 46., length(vP - uEye));
   gl_FragColor = vec4(tone(mix(col, uRoom * 1.5, fog) * uDim), 1.);

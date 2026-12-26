@@ -29,9 +29,9 @@ export type TileState = 0 | 1 | 2;
 /** Linear light; may go above 1. */
 const COLOURS: SceneColours = {
   hot: [0.03, 0.26, 1.35],
-  cool: [0.5, 0.86, 1.05],
-  bone: [0.7, 0.84, 1.0],
-  room: [0.0022, 0.0042, 0.0125],
+  cool: [0.62, 0.68, 0.76],
+  bone: [0.8, 0.83, 0.88],
+  room: [0.0022, 0.0024, 0.003],
 };
 
 const WIDE_WINDOW = 900;

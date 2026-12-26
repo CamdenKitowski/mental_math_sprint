@@ -13,7 +13,7 @@
 .skills tbody th { color: var(--bone); font-size: var(--t-sm); vertical-align: top; padding-top: 1.1rem; } .skills tbody tr:last-child th { border-bottom: 0; }
 .skills b { font-size: var(--t-lg); font-weight: 640; font-stretch: 112%; } .skills small { color: var(--bone-2); font-size: var(--t-xs); white-space: nowrap; }
 .cellnum { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--s2); }
-.meter { display: block; height: 9px; background: var(--trough); margin-top: .45rem; } .meter i { display: block; height: 100%; background: linear-gradient(#f2f8fe 0 2px, var(--c-right) 2px 7px, #6e7985 7px); }
+.meter { display: block; height: 9px; background: var(--trough); margin-top: .45rem; } .meter i { display: block; height: 100%; background: linear-gradient(#f8f9fa 0 2px, var(--c-right) 2px 7px, #74787f 7px); }
 .meter.low i { background: linear-gradient(#a6cbff 0 2px, var(--c-wrong) 2px 7px, var(--hot-under) 7px); }
 .focus li { display: grid; grid-template-columns: 1fr auto; gap: 0 var(--s3); align-items: baseline; padding: var(--s3) 0; border-bottom: 1px solid var(--glass-line); } .focus li:last-child { border: 0; }
 .focus b { font-weight: 600; font-size: var(--t-md); } .focus strong { font-size: 1.75rem; font-weight: 640; font-stretch: 115%; line-height: 1.1; } .focus small { color: var(--bone-2); font-size: var(--t-xs); }

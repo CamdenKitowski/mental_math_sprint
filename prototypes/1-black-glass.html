@@ -1,0 +1,529 @@
+<!doctype html>
+<!--
+  Look-only prototype of the first page: Black glass.
+  Same layout as today. Black room and panel, gray controls, black glass signs with blue edges.
+  The signs are the app's own 3D scene, recoloured. Nothing starts or saves.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Black glass: Arithmetic Sprint prototype</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,300..800&display=swap">
+<style>
+/* ===== The app's styles ===== */
+/* Tokens, page base, 3D canvas, top bar and screen transitions. The scene has its own colours in app/scene/scene.ts. */
+:root {
+  /* Room */
+  --room: #060d1d;          /* page, behind the canvas */
+  --room-up: #111c34;       /* solid fallback for glass */
+  --trough: rgba(3, 6, 16, .55); /* sunken controls */
+
+  /* Glass */
+  --smoke: rgba(12, 21, 42, .72);           /* slab body */
+  --smoke-strong: rgba(11, 19, 39, .9);     /* tooltip, dialog */
+  --glass-lip: rgba(221, 233, 246, .30);    /* lit top edge */
+  --glass-line: rgba(221, 233, 246, .12);   /* side edges, rules */
+  --glass-under: rgba(44, 57, 86, .85);     /* visible thickness */
+  --glint: rgba(221, 233, 246, .075);       /* light under the pointer */
+  --blur: 18px;
+  --thick: 7px;                             /* slab thickness */
+
+  /* Ink */
+  --bone: #dde9f6;
+  --bone-2: #adb8c5;
+  --bone-3: #8b96a2;
+  --on-bone: #0c162b;
+
+  /* The one hot light */
+  --hot: #5aa1fe;
+  --hot-under: #005dbb;
+  --on-hot: #041021;
+
+  /* Answer feedback */
+  --yes: #5fd694;
+  --no: #ff7a7a;
+  --slow: #ffd166;
+
+  /* Charts */
+  --c-right: #c7d3e0;
+  --c-wrong: #5aa1fe;
+  --c-skip: #76818c;
+  --c-none: #33405e;
+
+  /* Type: one family, its width axis is the voice */
+  --font: "Archivo", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --wide: 125%;
+  --t-xs: .8125rem;
+  --t-sm: .9375rem;
+  --t-md: 1.0625rem;
+  --t-lg: 1.375rem;
+  --t-xl: clamp(1.75rem, 1.2rem + 1.8vw, 2.75rem);
+  --t-score: clamp(7rem, 24vw, 21rem);
+  --t-problem-max: 7.5rem;
+
+  /* Space */
+  --s1: .25rem; --s2: .5rem; --s3: .75rem; --s4: 1rem;
+  --s5: 1.5rem; --s6: 2.25rem; --s7: 3.5rem;
+  --edge: clamp(1rem, 3.4vw, 3.25rem);
+
+  /* Shape */
+  --r-slab: 6px;
+  --r-ctl: 4px;
+  --shadow: 0 34px 60px -24px rgba(0, 0, 0, .85);
+
+  /* Motion */
+  --move: 600ms;                             /* camera and screens */
+  --out: cubic-bezier(.12, .84, .2, 1);
+}
+
+/* ---------- Base ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--room); color-scheme: dark; -webkit-text-size-adjust: 100%; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; color: var(--bone); font: 400 var(--t-sm)/1.5 var(--font);
+  font-variant-numeric: tabular-nums lining-nums; font-feature-settings: "tnum", "lnum"; overflow-x: clip; }
+h1, h2, h3, p, ul, ol, dl, dd, fieldset { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+fieldset { border: 0; min-width: 0; }
+button, input { font: inherit; color: inherit; font-variant-numeric: inherit; }
+button { cursor: pointer; }
+a { color: inherit; }
+h1:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--bone); outline-offset: 3px; }
+.sr, .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ico { width: .8em; height: .8em; flex: none; stroke: currentColor; stroke-width: 3.2; fill: none; stroke-linecap: square; }
+
+/* ---------- Scene and its static stand-in ---------- */
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
+.nogl #scene { display: none; }
+.nogl { background:
+  radial-gradient(60vw 50vh at 8% -5%, rgba(90, 161, 254, .20), transparent 70%),
+  radial-gradient(60vw 60vh at 96% 0%, rgba(150, 215, 255, .15), transparent 70%), var(--room); background-attachment: fixed; }
+.nogl .gl-only { display: none; }
+#app { position: relative; z-index: 1; }
+
+/* ---------- Top bar ---------- */
+.bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s5); padding: var(--s4) var(--edge); position: relative; z-index: 3; }
+.brand { font-weight: 700; font-stretch: var(--wide); text-decoration: none; font-size: var(--t-md); white-space: nowrap; }
+.bar .tabs { display: flex; gap: var(--s5); }
+.bar nav button { position: relative; background: none; border: 0; color: var(--bone-2); font-weight: 500; padding: .6rem 0; white-space: nowrap; }
+.bar nav button:hover { color: var(--bone); }
+.bar nav button::after { content: ""; position: absolute; left: 0; right: 0; bottom: .25rem; height: 3px; background: var(--hot); transform: scaleX(0); transition: transform 260ms var(--out); }
+.bar nav button[aria-selected="true"] { color: var(--bone); }
+.bar nav button[aria-selected="true"]::after { transform: scaleX(1); }
+
+@media (pointer: coarse) { .bar nav button { min-width: 44px; min-height: 44px; } }
+@media (forced-colors: active) { .bar nav button::after { forced-color-adjust: none; } }
+
+/* ---------- Screens: arrive and leave through the space ---------- */
+/* Clipped, or an arriving screen widens the page on phones. */
+#view { position: relative; overflow-x: clip; }
+.screen { padding: var(--s4) var(--edge) var(--s7); max-width: 1560px; margin: 0 auto; --dx: 0; --dz: 1; }
+.screen.enter { transform-origin: 50% 45vh; animation: arrive var(--move) var(--out) backwards; }
+.screen.enter .slab { animation: clear 420ms ease-out backwards; }
+@keyframes arrive { from { transform: perspective(1100px) translate3d(calc(var(--dx) * 34vw), 0, calc(var(--dz) * -620px)) rotateY(calc(var(--dx) * -14deg)); } }
+@keyframes clear { from { opacity: 0; } }
+.exit { position: fixed; left: 0; right: 0; z-index: 2; pointer-events: none; overflow: clip; transform-origin: 50% calc(45vh - var(--top, 0px)); animation: leave 300ms ease-in forwards; }
+@keyframes leave { to { opacity: 0; transform: perspective(1100px) translate3d(calc(var(--dx) * -30vw), 0, calc(var(--dz) * 480px)) rotateY(calc(var(--dx) * 12deg)); } }
+.title { font-size: var(--t-xl); font-weight: 650; font-stretch: var(--wide); line-height: 1.05; letter-spacing: -.02em; }
+
+/* ---------- Smaller windows ---------- */
+@media (max-width: 47.5em) {
+  :root { --s5: 1.125rem; --s6: 1.75rem; }
+  .bar { flex-direction: column; align-items: stretch; gap: 0; padding-top: var(--s3); padding-bottom: var(--s2); }
+  .bar .tabs { justify-content: space-between; gap: var(--s2); }
+  .bar nav button { font-size: var(--t-xs); }
+}
+
+/* ---------- Preferences ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  /* Only a fade, and the one sign of right or wrong. */
+  .flash { animation: flash 450ms ease-out !important; }
+  .exit { display: none; }
+}
+
+/* ---------- Glass slab: a thick pane that leans to the pointer, then settles flat ---------- */
+.slab { --rx: 0deg; --ry: 0deg; --mx: 50%; --my: -30%; --lean: 0;
+  position: relative; min-width: 0; border: 1px solid var(--glass-line); border-top-color: var(--glass-lip); border-radius: var(--r-slab);
+  background: radial-gradient(420px 300px at var(--mx) var(--my), var(--glint), transparent 70%), var(--smoke);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(1.25); backdrop-filter: blur(var(--blur)) saturate(1.25);
+  box-shadow: calc(var(--lean) * 5px) var(--thick) 0 -1px var(--glass-under), var(--shadow);
+  padding: var(--s5); transition: transform 240ms ease-out, box-shadow 240ms ease-out; }
+.slab.tilting { transform: perspective(1300px) rotateX(var(--rx)) rotateY(var(--ry)); }
+.slab h2 { font-size: var(--t-md); font-weight: 600; font-stretch: 110%; line-height: 1.25; }
+.slab h2 + p { color: var(--bone-2); margin-top: var(--s1); }
+.head { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s5); align-items: baseline; justify-content: space-between; margin-bottom: var(--s4); }
+.note { color: var(--bone-2); font-size: var(--t-xs); }
+
+/* ---------- Buttons: small solids with a visible underside ---------- */
+.btn { --face: #283653; --under: #0f1930; --ink: var(--bone);
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s4); border: 0;
+  border-radius: var(--r-ctl); background: var(--face); color: var(--ink); font-weight: 600; text-decoration: none; white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 4px 0 var(--under); transform: translateY(0); transition: transform 90ms, box-shadow 90ms, background 160ms; }
+.btn:hover { background: color-mix(in srgb, var(--face) 88%, white); }
+.btn:active { transform: translateY(4px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 0 0 var(--under); }
+.btn.hot { --face: var(--hot); --under: var(--hot-under); --ink: var(--on-hot); }
+.btn.big { min-height: 64px; font-size: var(--t-lg); font-stretch: var(--wide); font-weight: 700; padding: 0 var(--s6);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 7px 0 var(--under), 0 16px 50px -8px rgba(90, 161, 254, .45); margin-bottom: 7px; }
+.btn.big:active { transform: translateY(7px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 0 0 var(--under); }
+.btn[aria-disabled=true] { --face: #283653; --under: #0f1930; --ink: var(--bone-2); box-shadow: 0 4px 0 var(--under); cursor: not-allowed; }
+.link { background: none; border: 0; padding: var(--s1) 0; color: var(--bone); text-decoration: underline; text-decoration-color: var(--bone-3); text-underline-offset: 3px; white-space: nowrap; }
+.link:hover { text-decoration-color: var(--hot); }
+kbd { font: 600 .8em/1 var(--font); border: 1px solid currentColor; border-radius: 3px; padding: .25em .45em; }
+
+/* ---------- Segments (radio groups) ---------- */
+.seg { display: flex; flex-wrap: wrap; gap: 2px; background: var(--trough); border-radius: var(--r-ctl); padding: 3px; width: fit-content; max-width: 100%; box-shadow: inset 0 2px 5px rgba(0, 0, 0, .6); }
+.seg label { position: relative; flex: 1 0 auto; }
+.seg input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
+.seg span { display: block; text-align: center; padding: .45rem .75rem; border-radius: 3px; color: var(--bone-2); font-weight: 500; font-size: var(--t-xs); line-height: 1.4; white-space: nowrap; }
+.seg input:hover + span { color: var(--bone); }
+.seg input:disabled { cursor: not-allowed; }
+.seg input:disabled + span { color: var(--bone-3); opacity: .55; }
+.seg input:checked + span { background: var(--bone); color: var(--on-bone); font-weight: 650; box-shadow: 0 2px 0 #7f8a96; }
+.seg input:focus-visible + span { outline: 2px solid var(--bone); outline-offset: 3px; }
+
+/* ---------- Switch ---------- */
+.switch { position: relative; display: flex; align-items: center; gap: var(--s3); min-height: 44px; }
+.switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.switch .track { flex: none; width: 44px; height: 24px; padding: 3px; border-radius: var(--r-ctl); background: var(--trough); box-shadow: inset 0 0 0 1px var(--bone-3); }
+.switch .track::before { content: ""; display: block; width: 18px; height: 18px; border-radius: 3px; background: var(--bone-2); transition: transform 120ms ease-out; }
+.switch b { display: block; font-weight: 600; line-height: 1.3; }
+.switch input:checked + .track { background: var(--hot); box-shadow: none; }
+.switch input:checked + .track::before { background: var(--on-hot); transform: translateX(20px); }
+.switch input:hover + .track::before { background: var(--bone); }
+.switch input:checked:hover + .track::before { background: var(--on-hot); }
+.switch input:focus-visible + .track { outline: 2px solid var(--bone); outline-offset: 3px; }
+
+/* ---------- Tables ---------- */
+/* The padding leaves room for focus outlines, which scrolling would cut off. */
+.scroll { overflow-x: auto; margin: -6px; padding: 6px; }
+table { width: 100%; border-collapse: collapse; font-size: var(--t-sm); }
+th { text-align: left; font-weight: 500; font-size: var(--t-xs); color: var(--bone-2); vertical-align: bottom; }
+th, td { padding: .55rem .75rem .55rem 0; border-bottom: 1px solid var(--glass-line); }
+th:last-child, td:last-child { padding-right: 0; }
+tbody tr:last-child td { border-bottom: 0; }
+.n { text-align: right; }
+td.strong { font-weight: 650; font-stretch: 112%; }
+.good { color: var(--yes); }
+.bad { color: var(--no); }
+.slow { color: var(--slow); }
+.state { display: inline-flex; align-items: center; gap: .4em; white-space: nowrap; }
+.empty { color: var(--bone-2); padding: var(--s4) 0; }
+
+/* Stacked fractions */
+.fr { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; line-height: 1.02; font-size: .74em; }
+.fr i { font-style: normal; padding: 0 .12em; }
+.fr i + i { border-top: max(1px, .07em) solid currentColor; }
+td .fr { font-size: .88em; }
+
+/* ---------- Dialog ---------- */
+dialog { margin: auto; border: 1px solid var(--glass-line); border-top-color: var(--glass-lip); border-radius: var(--r-slab); background: var(--smoke-strong); color: var(--bone); padding: var(--s5); max-width: min(26.25rem, calc(100vw - 2rem)); box-shadow: 0 var(--thick) 0 -1px var(--glass-under), var(--shadow); }
+dialog::backdrop { background: rgba(2, 5, 13, .55); }
+dialog h2 { font-size: var(--t-lg); font-weight: 700; font-stretch: 115%; } dialog p { color: var(--bone-2); margin: var(--s2) 0 var(--s5); }
+.acts { display: flex; flex-wrap: wrap; gap: var(--s3); }
+
+/* ---------- Tooltip ---------- */
+.tip { position: fixed; z-index: 20; left: 0; top: 0; max-width: min(22rem, calc(100vw - 16px)); overflow-wrap: anywhere; pointer-events: none; white-space: pre-line; background: #dde9f6; color: var(--on-bone); font-weight: 550; font-size: var(--t-xs); line-height: 1.45; padding: .5rem .7rem; border-radius: var(--r-ctl); box-shadow: 0 4px 0 #7f8a96, 0 16px 30px rgba(0, 0, 0, .5); }
+.tip[hidden] { display: none; }
+
+/* ---------- Sortable table headings ---------- */
+.sort { position: relative; background: none; border: 0; padding: var(--s1) 0; }
+.sort:hover, [aria-sort] .sort { color: var(--bone); }
+[aria-sort] .sort::after { content: ""; position: absolute; left: calc(50% - 5px); bottom: -5px; border: solid transparent; border-width: 0 5px 6px; border-bottom-color: var(--hot); }
+[aria-sort="descending"] .sort::after { transform: scaleY(-1); }
+
+/* ---------- Smaller windows. In em, so large browser text gets the narrow layout too ---------- */
+@media (max-width: 47.5em) {
+  .seg span { padding-inline: .55rem; }
+  th, td { padding-right: .5rem; }
+  table { font-size: .875rem; }
+  th { font-size: .75rem; }
+}
+
+/* ---------- Touch: 44px targets ---------- */
+@media (pointer: coarse) {
+  .seg label { min-width: 44px; }
+  .seg span { display: grid; place-content: center; min-height: 44px; }
+  .link { position: relative; min-height: 44px; }
+  /* Short words like "Open" are narrower than a fingertip. */
+  .link::before { content: ""; position: absolute; inset: 0 0 0 -12px; }
+  /* The label stays at the bottom, on its arrow and level with plain headings. */
+  .sort { display: inline-flex; align-items: flex-end; min-height: 44px; }
+  .sort::before { content: ""; position: absolute; inset: 0 -5px; }
+}
+
+/* ---------- Preferences ---------- */
+@media (prefers-reduced-transparency: reduce) {
+  :root { --smoke: var(--room-up); --smoke-strong: var(--room-up); --trough: #050a17; }
+  .slab { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+/* Forced colours drop the backgrounds that show what is picked. */
+@media (forced-colors: active) {
+  .btn, .seg { border: 1px solid; }
+  .seg input:checked + span { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .switch .track { forced-color-adjust: none; background: Canvas; box-shadow: inset 0 0 0 1px CanvasText; }
+  .switch .track::before { background: CanvasText !important; }
+  .switch input:checked + .track { background: Highlight; }
+  .seg input:disabled + span { color: GrayText; opacity: 1; }
+}
+
+/* =====================================================================
+   SPRINT: the four signs are the page
+   ===================================================================== */
+.s-sprint { padding-top: 0; }
+.signs { display: grid; grid-template-columns: repeat(4, 1fr); height: clamp(170px, 42vh, 430px); }
+.sign { background: none; border: 0; padding: 0 0 var(--s3); display: flex; flex-direction: column; border-radius: var(--r-slab); min-width: 0; }
+.sign .space { flex: 1; min-height: 0; display: grid; place-items: center; }
+.sign .space svg { height: 74%; max-width: 78%; overflow: visible; display: none; }
+.nogl .sign .space svg { display: block; }
+.sign svg .side { fill: #1c2945; } .sign svg .face { fill: #3b4968; stroke: rgba(221, 233, 246, .35); stroke-width: 1; }
+.sign[aria-pressed=true] svg .side { fill: var(--hot-under); } .sign[aria-pressed=true] svg .face { fill: var(--hot); }
+.sign .name { font-weight: 600; font-stretch: 115%; font-size: var(--t-md); color: var(--bone-2); display: flex; align-items: center; justify-content: center; gap: .5em; line-height: 1.3; }
+.sign .tick { width: 16px; height: 16px; border: 1.5px solid var(--bone-3); border-radius: 3px; flex: none; display: grid; place-items: center; }
+.sign .tick .ico { width: 10px; height: 10px; stroke-width: 4; opacity: 0; }
+.sign[aria-pressed=true] .name { color: var(--bone); }
+.sign[aria-pressed=true] .tick { background: var(--hot); border-color: var(--hot); color: var(--on-hot); }
+.sign[aria-pressed=true] .tick .ico { opacity: 1; }
+.sign .name strong { font-weight: inherit; }
+.sign:focus-visible { outline-offset: -3px; }
+.sign:hover .name { color: var(--bone); }
+
+.console { display: grid; grid-template-columns: minmax(270px, 1fr) minmax(330px, 1.15fr) minmax(290px, 1fr); padding: 0; }
+.console > div { padding: var(--s5); min-width: 0; }
+.console > div + div { border-left: 1px solid var(--glass-line); }
+.console h2 { margin-bottom: var(--s3); }
+.presets { display: grid; gap: 2px; margin: 0 calc(var(--s3) * -1); }
+.preset { display: grid; grid-template-columns: 1fr auto; gap: 0 var(--s3); align-items: baseline; text-align: left; background: none; border: 0; padding: .6rem var(--s3); border-radius: var(--r-ctl); }
+.preset b { font-weight: 600; font-size: var(--t-md); } .preset span { color: var(--bone-2); font-size: var(--t-xs); }
+.preset:hover { background: rgba(221, 233, 246, .07); }
+.preset[aria-pressed=true] { background: var(--bone); color: var(--on-bone); box-shadow: 0 3px 0 #7f8a96; } .preset[aria-pressed=true] span { color: #3b4968; }
+@media (forced-colors: active) { .preset[aria-pressed=true] { forced-color-adjust: none; } }
+.range + .range { margin-top: var(--s4); }
+.range legend { font-weight: 600; margin-bottom: var(--s2); }
+.range-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.range-row + .range-row { margin-top: var(--s2); }
+.range:disabled { opacity: .45; }
+.range .lab { color: var(--bone-2); }
+.pair { display: flex; align-items: center; gap: var(--s2); color: var(--bone-2); }
+.pair input { width: 5.2rem; height: 40px; text-align: center; font-weight: 600; font-size: var(--t-md); background: var(--trough); border: 1px solid var(--glass-line); border-bottom-color: var(--bone-3); border-radius: var(--r-ctl); color: var(--bone); }
+.pair input[aria-invalid=true] { border-color: var(--hot); box-shadow: 0 0 0 1px var(--hot); }
+.go { display: flex; flex-direction: column; gap: var(--s4); }
+.go h2 { margin-bottom: calc(var(--s2) * -1); }
+.go .seg { width: 100%; } .go .seg span { padding-inline: .35rem; }
+.round-options { display: grid; gap: var(--s4); min-width: 0; }
+.go .big { width: 100%; margin-top: auto; }
+.errors { color: var(--hot); font-weight: 500; } .errors p + p { margin-top: var(--s1); } .errors:empty { display: none; }
+
+/* ---------- Smaller windows ---------- */
+@media (max-width: 73.75em) {
+  .console { grid-template-columns: 1fr 1fr; }
+  .console > .go { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--glass-line); display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
+  .go h2, .go .note, .go .errors { grid-column: 1 / -1; }
+  .signs { height: clamp(160px, 34vh, 330px); }
+}
+@media (max-width: 47.5em) {
+  .signs { height: 158px; }
+  .sign .name { font-size: .75rem; font-stretch: 80%; gap: .3em; }
+  .sign .tick { width: 13px; height: 13px; }
+  .sign .tick .ico { width: 8px; height: 8px; }
+  .console, .console > .go { grid-template-columns: minmax(0, 1fr); }
+  .console > div + div { border-left: 0; border-top: 1px solid var(--glass-line); }
+  .pair input { width: 4rem; }
+}
+@media (pointer: coarse) {
+  .pair input { height: 44px; }
+  .go .seg span { padding-block: .8rem; }
+}
+
+
+/* ===== This prototype ===== */
+/* Tailwind's reset, as far as this page needs it */
+svg { display: block; } legend { padding: 0; } h2 { font-size: inherit; font-weight: inherit; }
+:root { --bone: #eceef1; --bone-2: #b0b4ba; --bone-3: #858a92; --on-bone: #101114;
+  --glass-lip: rgba(255,255,255,.26); --glass-line: rgba(255,255,255,.11); --glint: rgba(255,255,255,.06); }
+
+:root { --room: #08090a; --room-up: #17181b; --trough: rgba(0,0,0,.6); --smoke: rgba(10,11,12,.84); --glass-under: #34373c; }
+.console > .go { background: rgba(255,255,255,.035); }
+.preset[aria-pressed=true] { background: #3b3e44; color: var(--bone); box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 3px 0 #1d1f22; }
+.preset[aria-pressed=true] span { color: #c9ccd1; }
+.seg input:checked + span { background: #4a4e55; color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.2), 0 2px 0 #1d1f22; }
+.pair input { background: #000; border-color: #2c2e33; border-bottom-color: #6b7078; }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+<div id="app">
+<header class="bar"><span class="brand">Arithmetic Sprint</span>
+<nav aria-label="Main"><div class="tabs" role="tablist"><button role="tab" type="button" aria-selected="true">Sprint</button><button role="tab" type="button" aria-selected="false">80 in 8</button><button role="tab" type="button" aria-selected="false">Missed</button><button role="tab" type="button" aria-selected="false">Dashboard</button></div></nav></header>
+<main class="screen s-sprint" id="view"><h1 class="visually-hidden">Arithmetic Sprint</h1>
+<div class="signs" role="group" aria-label="Choose your operations">
+  <button class="sign" type="button" data-op="addition" aria-pressed="true">
+    <span class="space"><svg aria-hidden="true" viewBox="0 0 100 100"><path class="side" d="M38 10h24v28h28v24H62v28H38V62H10V38h28z" transform="translate(7 7)"/><path class="face" d="M38 10h24v28h28v24H62v28H38V62H10V38h28z"/></svg></span>
+    <span class="name"><span class="tick" aria-hidden="true"><svg aria-hidden="true" class="ico" viewBox="0 0 16 16"><path d="M2 8.5 6.2 13 14 3.5"/></svg></span><strong>Addition</strong></span>
+  </button>
+  <button class="sign" type="button" data-op="subtraction" aria-pressed="true">
+    <span class="space"><svg aria-hidden="true" viewBox="0 0 100 100"><path class="side" d="M10 38h80v24H10z" transform="translate(7 7)"/><path class="face" d="M10 38h80v24H10z"/></svg></span>
+    <span class="name"><span class="tick" aria-hidden="true"><svg aria-hidden="true" class="ico" viewBox="0 0 16 16"><path d="M2 8.5 6.2 13 14 3.5"/></svg></span><strong>Subtraction</strong></span>
+  </button>
+  <button class="sign" type="button" data-op="multiplication" aria-pressed="true">
+    <span class="space"><svg aria-hidden="true" viewBox="0 0 100 100"><path class="side" d="M27 10 50 33 73 10 90 27 67 50 90 73 73 90 50 67 27 90 10 73 33 50 10 27z" transform="translate(7 7)"/><path class="face" d="M27 10 50 33 73 10 90 27 67 50 90 73 73 90 50 67 27 90 10 73 33 50 10 27z"/></svg></span>
+    <span class="name"><span class="tick" aria-hidden="true"><svg aria-hidden="true" class="ico" viewBox="0 0 16 16"><path d="M2 8.5 6.2 13 14 3.5"/></svg></span><strong>Multiplication</strong></span>
+  </button>
+  <button class="sign" type="button" data-op="division" aria-pressed="true">
+    <span class="space"><svg aria-hidden="true" viewBox="0 0 100 100"><path class="side" d="M10 41h80v18H10zM40 12h20v20H40zM40 68h20v20H40z" transform="translate(7 7)"/><path class="face" d="M10 41h80v18H10zM40 12h20v20H40zM40 68h20v20H40z"/></svg></span>
+    <span class="name"><span class="tick" aria-hidden="true"><svg aria-hidden="true" class="ico" viewBox="0 0 16 16"><path d="M2 8.5 6.2 13 14 3.5"/></svg></span><strong>Division</strong></span>
+  </button>
+</div>
+<div class="slab console">
+<div><h2>Preset</h2><div class="presets">
+  <button class="preset" type="button" aria-pressed="true"><b>Classic</b><span>All four operations</span></button>
+  <button class="preset" type="button" aria-pressed="false"><b>Times tables</b><span>× and ÷ up to 12</span></button>
+  <button class="preset" type="button" aria-pressed="false"><b>Challenge</b><span>Bigger numbers, all four</span></button>
+</div></div>
+<div><h2 class="visually-hidden">Number ranges</h2><fieldset class="range"><legend>Add and subtract</legend>
+  <div class="range-row"><span class="lab">First number</span><span class="pair"><input type="text" value="2" aria-label="Add and subtract, first number, minimum"><span>to</span><input type="text" value="100" aria-label="Add and subtract, first number, maximum"></span></div>
+  <div class="range-row"><span class="lab">Second number</span><span class="pair"><input type="text" value="2" aria-label="Add and subtract, second number, minimum"><span>to</span><input type="text" value="100" aria-label="Add and subtract, second number, maximum"></span></div>
+</fieldset><fieldset class="range"><legend>Multiply and divide</legend>
+  <div class="range-row"><span class="lab">First number</span><span class="pair"><input type="text" value="2" aria-label="Multiply and divide, first number, minimum"><span>to</span><input type="text" value="12" aria-label="Multiply and divide, first number, maximum"></span></div>
+  <div class="range-row"><span class="lab">Second number</span><span class="pair"><input type="text" value="2" aria-label="Multiply and divide, second number, minimum"><span>to</span><input type="text" value="100" aria-label="Multiply and divide, second number, maximum"></span></div>
+</fieldset></div>
+<div class="go"><h2>Round length</h2><div class="round-options"><fieldset class="seg"><legend class="visually-hidden">Pick a round length</legend>
+  <label><input type="radio" name="len"><span>30 sec</span></label>
+  <label><input type="radio" name="len"><span>1 min</span></label>
+  <label><input type="radio" name="len" checked><span>2 min</span></label>
+  <label><input type="radio" name="len"><span>5 min</span></label>
+  <label><input type="radio" name="len"><span>10 min</span></label>
+</fieldset><label class="switch"><input type="checkbox" role="switch" aria-label="Sudden death"><span class="track" aria-hidden="true"></span><span><b>Sudden death</b><span class="note">One wrong answer ends the round</span></span></label></div><button class="btn hot big" type="button">Start</button></div>
+</div>
+</main>
+</div>
+<script>window.LOOK = { colours: { hot: [.03,.26,1.35], cool: [.62,.68,.76], bone: [.8,.83,.88], room: [.0022,.0024,.003] },
+  glass: [[".46 * sweep * sweep", ".010 * sweep * sweep"], [".55 * inner", ".16 * inner"], ["vec3(.62, .58, .54)", "vec3(.30)"], ["(.035 +", "(.001 +"]],
+  room: [["uHot  * .030", "uHot * .005"], ["uHot * .085", "uHot * .022"]] };</script>
+<script>(()=>{var ie=["addition","subtraction","multiplication","division"];var Ze=Object.freeze({duration:120,operations:Object.freeze([...ie]),ranges:Object.freeze({addition:Object.freeze({left:Object.freeze({min:2,max:100}),right:Object.freeze({min:2,max:100})}),multiplication:Object.freeze({left:Object.freeze({min:2,max:12}),right:Object.freeze({min:2,max:100})})})});var H=Math.tan(16*Math.PI/180);var ae=(n,e)=>n[0]*e[0]+n[1]*e[1]+n[2]*e[2];function fe(n,e,o,l,S,b){let s=Math.cos(e),f=Math.sin(e),u=Math.cos(o),v=Math.sin(o),r=[-f*u,v,-s*u],p=[s,0,-f],A=[p[1]*r[2]-p[2]*r[1],p[2]*r[0]-p[0]*r[2],p[0]*r[1]-p[1]*r[0]],M=1/(H*b),y=1/H,c=-1.0022246941045605,P=-0.20022246941045604,L=ae(r,n),O=[];for(let x=0;x<3;x++)O.push(M*p[x]+l*r[x],y*A[x]+S*r[x],1.0022246941045605*r[x],r[x]);return O.push(-M*ae(p,n)-l*L,-y*ae(A,n)-S*L,-1.0022246941045605*L+-0.20022246941045604,-L),{eye:n,forward:r,right:p,up:A,viewProjection:O}}function ne([n,e,o],l,S,b){let s=Math.cos(l),f=Math.sin(l),u=Math.cos(S),v=Math.sin(S),r=b;return[s*r,0,-f*r,0,f*v*r,u*r,s*v*r,0,f*u*r,-v*r,s*u*r,0,n,e,o,1]}var te=26,K={sprint:{pos:[0,0,12],look:[0,0,0],shift:0,dim:1,alive:!0,fixed:!0},missed:{pos:[-9,2.2,10],look:[0,0.6,0],shift:0,dim:0.55},results:{pos:[-6,5.4,18],look:[0,0.5,0],shift:0.3,dim:0.5},play:{pos:[0,0,-6],look:[0,0,-20],shift:0,dim:1,fixed:!0},eighty:{pos:[21.5,7,13.5],look:[26,-1.6,0],shift:0.42,dim:1,alive:!0,scrolls:!0},quiz:{pos:[26,0,-6],look:[26,0,-20],shift:0,dim:1,fixed:!0},"quiz-results":{pos:[27.6,13,12.2],look:[26,-1.9,1.5],shift:0.42,dim:1,scrolls:!0},dashboard:{pos:[33,1.6,9],look:[26,-1.4,0],shift:0,dim:0.45,narrowDim:0.14}};var ve=80;function pe(n,e){let o=Math.hypot(e[0]-n[0],e[1]-n[1]);return[(e[0]-n[0])/o,(e[1]-n[1])/o]}function Se(n,e){let o=[];return n.forEach((l,S)=>{let b=n[(S+n.length-1)%n.length],s=n[(S+1)%n.length],f=e[S%e.length],u=pe(b,l),v=pe(l,s),r=[u[1],-u[0]],p=[v[1],-v[0]],A=u[0]*v[1]-u[1]*v[0]>0?1:-1,M=[l[0]-u[0]*f-r[0]*f*A,l[1]-u[1]*f-r[1]*f*A];for(let y=0;y<=5;y++){let c=y/5*Math.PI/2,P=[r[0]*Math.cos(c)+p[0]*Math.sin(c),r[1]*Math.cos(c)+p[1]*Math.sin(c)];o.push({p:[M[0]+P[0]*f*A,M[1]+P[1]*f*A],n:P})}}),o}function se(n,e,o){return{ring:Se([[-n,-e],[n,-e],[n,e],[-n,e]],[o]),mid:[0,0]}}function he(n,e){return{ring:Array.from({length:36},(l,S)=>{let b=S/36*Math.PI*2,s=[Math.cos(b),Math.sin(b)];return{p:[s[0]*n,e+s[1]*n],n:s}}),mid:[0,e]}}function be(n,e,o){let S=Se([[n,n],[n,1],[-n,1],[-n,n],[-1,n],[-1,-n],[-n,-n],[-n,-1],[n,-1],[n,-n],[1,-n],[1,n]],[0.12,e,e]),b=Math.cos(o),s=Math.sin(o),f=([u,v])=>[u*b-v*s,u*s+v*b];return{ring:S.map(({p:u,n:v})=>({p:f(u),n:f(v)})),mid:[0,0]}}function ye(n,e,o,l=6){let S=[],b=[],s=[];for(let{ring:f,mid:u}of n){let v=S.length/3,r=f.length,p=[];for(let c=l;c>=0;c--)p.push([c/l*Math.PI/2,-1]);for(let c=0;c<=l;c++)p.push([c/l*Math.PI/2,1]);for(let[c,P]of p){let L=o*(1-Math.cos(c)),O=P*(e-o+o*Math.sin(c));for(let{p:x,n:z}of f)S.push(x[0]-z[0]*L,x[1]-z[1]*L,O),b.push(z[0]*Math.cos(c),z[1]*Math.cos(c),P*Math.sin(c))}for(let c=0;c<p.length-1;c++)for(let P=0;P<r;P++){let L=(P+1)%r,O=v+c*r+P,x=v+c*r+L;s.push(O,x,x+r,O,x+r,O+r)}let A=S.length/3,M=A+1,y=v+(p.length-1)*r;S.push(...u,-e,...u,e),b.push(0,0,-1,0,0,1);for(let c=0;c<r;c++){let P=(c+1)%r;s.push(A,v+P,v+c,M,y+c,y+P)}}return{pos:S,nor:b,idx:s}}var re=(...n)=>ye(n,0.36,0.14),Q={addition:()=>re(be(0.33,0.15,0)),subtraction:()=>re(se(1,0.33,0.15)),multiplication:()=>re(be(0.33,0.15,Math.PI/4)),division:()=>re(se(1,0.23,0.15),he(0.29,0.72),he(0.29,-0.72))};function we(){let n=ye([se(0.33,0.33,0.07)],0.15,0.06,3),e=n.pos.length/3,o=[],l=[],S=[],b=[];for(let s=0;s<80;s++){let f=(s%10-4.5)*0.8,u=(Math.floor(s/10)-3.5)*0.8,v=o.length/3;for(let r=0;r<e*3;r+=3)o.push(n.pos[r]+f,n.pos[r+2],-n.pos[r+1]+u),l.push(n.nor[r],n.nor[r+2],-n.nor[r+1]),b.push(0,f*0.7+u*0.9);for(let r of n.idx)S.push(r+v)}return{pos:o,nor:l,idx:S,tile:new Float32Array(b),verticesPerTile:e}}var Ge=64;function Ee(){let n={pos:[],nor:[],dir:[],spin:[]},e=7,o=()=>(e=e*16807%2147483647)/2147483647;for(let l=0;l<Ge;l++){let S=o()*6.28,b=[0,1,2].map((y)=>{let c=S+y*2.09+o()*0.7,P=0.08+o()*o()*0.42;return[Math.cos(c)*P,Math.sin(c)*P]}),s=0.025+o()*0.03,f=o()*6.28,u=2.4+o()*4.2,v=[Math.cos(f)*u,Math.sin(f)*u*0.7,(o()-0.25)*4],r=[o()-0.5,o()-0.5,o()-0.5].map((y)=>y*12+0.5),p=(...y)=>{let[c,P,L]=y,O=P.map((G,U)=>G-c[U]),x=L.map((G,U)=>G-c[U]),z=[O[1]*x[2]-O[2]*x[1],O[2]*x[0]-O[0]*x[2],O[0]*x[1]-O[1]*x[0]],V=Math.hypot(...z)||1;for(let G of y)n.pos.push(...G),n.nor.push(...z.map((U)=>U/V)),n.dir.push(...v),n.spin.push(...r)},A=b.map((y)=>[...y,s]),M=b.map((y)=>[...y,-s]);p(A[0],A[1],A[2]),p(M[0],M[2],M[1]);for(let y=0;y<3;y++){let c=(y+1)%3;p(M[y],M[c],A[c]),p(M[y],A[c],A[y])}}return n}var Ve=14;function xe(){let n=[[1,1],[-1,1],[-1,-1],[1,-1]],e=1.035,o=-0.22,l=[],S=[];for(let b=0;b<Ve;b++)n.forEach(([s,f],u)=>{let[v,r]=n[(u+1)%4],p=(A,M,y)=>{l.push(A,M,y),S.push(b)};p(s,f,0),p(s*1.035,f*1.035,0),p(v*1.035,r*1.035,0),p(s,f,0),p(v*1.035,r*1.035,0),p(v,r,0),p(s,f,0),p(s,f,-0.22),p(v,r,-0.22),p(s,f,0),p(v,r,-0.22),p(v,r,0)});return{pos:l,portal:S}}var Re="attribute vec2 aPos; varying vec2 vUv; void main() { vUv = aPos; gl_Position = vec4(aPos, 1., 1.); }",Ae=`precision highp float;
+
+uniform vec3 uHot, uCool, uRoom;
+/* a soft rectangular studio light in the direction c */
+float light(vec3 rd, vec3 c, vec2 size, float soft) {
+  c = normalize(c);
+  float k = dot(rd, c);
+  if (k <= .001) return 0.;
+  vec3 u = normalize(cross(vec3(0., 1., 0.), c)), w = cross(c, u);
+  vec2 q = abs(vec2(dot(rd, u), dot(rd, w)) / k) - size;
+  return smoothstep(soft, -soft, max(q.x, q.y));
+}
+vec3 studio(vec3 rd) {
+  vec3 c = uRoom * (1. + 4. * smoothstep(-.6, 1., rd.y));
+  c += uHot  * 3.4 * light(rd, vec3(-.85, .30, .55), vec2(.32, .75), .06);
+  c += uCool * 1.7 * light(rd, vec3(.70, .75, .45), vec2(.55, .32), .08);
+  c += uHot  * 1.8 * light(rd, vec3(-.80, .10, -.75), vec2(.10, .95), .05);
+  c += uCool * 1.5 * light(rd, vec3(.80, .25, -.70), vec2(.13, .95), .05);
+  c += uCool * .35 * light(rd, vec3(.0, 1., -.75), vec2(.95, .16), .10);
+  return c;
+}
+vec3 tone(vec3 c) { c = c / (1. + c * .72); return pow(max(c, 0.), vec3(1. / 2.2)); }
+
+varying vec2 vUv;
+uniform vec3 uEye, uR, uU, uF; uniform vec2 uTan; uniform float uShift, uDim, uAlarm;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void main() {
+  vec3 rd = normalize(uF + uR * (vUv.x - uShift) * uTan.x + uU * vUv.y * uTan.y);
+  vec3 c = uRoom * (1. + 3. * smoothstep(-.3, .6, rd.y));
+  /* spill from the two lights, very soft */
+  c += uHot  * .030 * pow(max(dot(rd, normalize(vec3(-.62, .22, -.8))), 0.), 9.);
+  c += uCool * .018 * pow(max(dot(rd, normalize(vec3(.66, .34, -.8))), 0.), 8.);
+  /* floor with a pool of each light */
+  if (rd.y < -.004) {
+    vec2 p = (uEye + rd * ((-3.1 - uEye.y) / rd.y)).xz;
+    float far = exp(-length(p - uEye.xz) * .045);
+    float cx = floor(p.x / 26. + .5) * 26.;
+    vec2 a = (p - vec2(cx - 4., 0.)) * vec2(.20, .28), b = (p - vec2(cx + 4., -1.)) * vec2(.18, .26);
+    c += far * (uHot * .085 * exp(-dot(a, a)) + uCool * .034 * exp(-dot(b, b)));
+  }
+  c += uHot * uAlarm * .05 * dot(vUv, vUv);
+  gl_FragColor = vec4(tone(c * uDim) + (hash(gl_FragCoord.xy) - .5) / 160., 1.);
+}`;var ue=`
+attribute vec3 aPos, aNor; uniform mat4 uVP; varying vec3 vN, vP, vO; varying vec2 vLit;
+attribute vec2 aTile; uniform mat4 uM; uniform vec2 uLit; uniform float uField, uTime, uShow;
+void main() {
+  vec3 p = aPos; vLit = uLit; vO = aPos;
+  if (uField > .5) {
+    vO = vec3(0., -.2, 0.);
+    float right = step(.5, aTile.x) * step(aTile.x, 1.5), wrong = step(1.5, aTile.x);
+    p.y += (.10 * sin(uTime * .9 + aTile.y) + (right * .20 - wrong * .06)) ;
+    vLit = vec2(right * .8 + wrong * 1., wrong) * uShow;
+  }
+  vec4 w = uM * vec4(p, 1.);
+  vP = w.xyz; vN = mat3(uM[0].xyz, uM[1].xyz, uM[2].xyz) * aNor;
+  gl_Position = uVP * w;
+}`,Te=`
+attribute vec3 aPos, aNor; uniform mat4 uVP; varying vec3 vN, vP, vO; varying vec2 vLit;
+attribute vec3 aDir, aSpin; uniform vec3 uAt; uniform float uT, uSize; uniform vec2 uLit;
+vec3 turn(vec3 v, vec3 k, float a) { float c = cos(a); return v * c + cross(k, v) * sin(a) + k * dot(k, v) * (1. - c); }
+void main() {
+  float s = length(aSpin), a = uT * s; vec3 k = aSpin / s;
+  float shrink = 1. - smoothstep(.55, 1., uT);
+  vP = uAt + aDir * uT * uSize + vec3(0., -1.6 * uT * uT, 0.) + turn(aPos, k, a) * shrink;
+  vN = turn(aNor, k, a); vLit = uLit; vO = aPos * 2.5;
+  gl_Position = uVP * vec4(vP, 1.);
+}`,Me=`precision highp float;
+varying vec3 vN, vP; varying vec2 vLit; void main() { gl_FragColor = vec4(normalize(vN) * .5 + .5, 1.); }`,ce=`precision highp float;
+
+uniform vec3 uHot, uCool, uRoom;
+/* a soft rectangular studio light in the direction c */
+float light(vec3 rd, vec3 c, vec2 size, float soft) {
+  c = normalize(c);
+  float k = dot(rd, c);
+  if (k <= .001) return 0.;
+  vec3 u = normalize(cross(vec3(0., 1., 0.), c)), w = cross(c, u);
+  vec2 q = abs(vec2(dot(rd, u), dot(rd, w)) / k) - size;
+  return smoothstep(soft, -soft, max(q.x, q.y));
+}
+vec3 studio(vec3 rd) {
+  vec3 c = uRoom * (1. + 4. * smoothstep(-.6, 1., rd.y));
+  c += uHot  * 3.4 * light(rd, vec3(-.85, .30, .55), vec2(.32, .75), .06);
+  c += uCool * 1.7 * light(rd, vec3(.70, .75, .45), vec2(.55, .32), .08);
+  c += uHot  * 1.8 * light(rd, vec3(-.80, .10, -.75), vec2(.10, .95), .05);
+  c += uCool * 1.5 * light(rd, vec3(.80, .25, -.70), vec2(.13, .95), .05);
+  c += uCool * .35 * light(rd, vec3(.0, 1., -.75), vec2(.95, .16), .10);
+  return c;
+}
+vec3 tone(vec3 c) { c = c / (1. + c * .72); return pow(max(c, 0.), vec3(1. / 2.2)); }
+
+varying vec3 vN, vP, vO; varying vec2 vLit;
+uniform sampler2D uBack; uniform vec2 uRes; uniform vec3 uEye, uBone; uniform float uDim;
+vec3 leave(vec3 r, vec3 nb, float ior) { vec3 o = refract(r, nb, ior); return dot(o, o) < .01 ? reflect(r, nb) : o; }
+void main() {
+  vec3 n = normalize(vN), v = normalize(vP - uEye);
+  if (dot(n, v) > 0.) n = -n;
+  float ndv = max(dot(n, -v), 0.), fres = .05 + .95 * pow(1. - ndv, 5.);
+  vec3 r = refract(v, n, 1. / 1.48);
+  vec4 bk = texture2D(uBack, gl_FragCoord.xy / uRes + n.xy * .012);
+  vec3 nb = bk.a > .5 ? -normalize(bk.xyz * 2. - 1.) : n;
+  if (dot(nb, r) > 0.) nb = -nb;
+  vec3 through = vec3(studio(leave(r, nb, 1.465)).r, studio(leave(r, nb, 1.48)).g, studio(leave(r, nb, 1.495)).b);
+  float edge = 1. - ndv;
+  vec3 lamp = mix(uBone, uHot, vLit.y);
+  vec3 col = through * mix(vec3(.62, .58, .54), vec3(.30, .28, .27), edge);     /* smoked glass */
+  col += studio(reflect(v, n)) * fres * mix(vec3(1.5), lamp * 1.5 + .35, vLit.x * vLit.y * .8);
+  col += uCool * .010 * (1. + n.y);                                             /* body, so the shape reads */
+  /* lit glass: a lamp below and behind, brightest in the bevels, with the back edges showing through */
+  float sweep = smoothstep(1.1, -1.1, vO.x * .45 + vO.y * .9);
+  float inner = bk.a > .5 ? pow(1. - abs(dot(nb, v)), 1.4) : 0.;
+  col = mix(col, col * (lamp * .9 + .25), vLit.x * .55);
+  col += lamp * vLit.x * (.035 + .46 * sweep * sweep + .55 * inner + 1.15 * pow(edge, 1.5));
+  col += (uCool * .5 + uBone * .5) * vLit.x * .9 * pow(max(dot(reflect(v, n), normalize(vec3(.35, .75, .55))), 0.), 40.);
+  float fog = smoothstep(18., 46., length(vP - uEye));
+  gl_FragColor = vec4(tone(mix(col, uRoom * 1.5, fog) * uDim), 1.);
+}`,ge=`attribute vec3 aPos; attribute float aK; uniform mat4 uVP; uniform vec3 uAt; uniform vec2 uHalf; uniform float uEyeZ; varying float vA;
+void main() {
+  vec3 w = vec3(sign(aPos.xy) * (uHalf + (abs(aPos.xy) - 1.)), aPos.z - aK * 4.) + uAt;
+  float d = uEyeZ - w.z;
+  vA = d < 0. ? 0. : exp(-d / 7.5) * smoothstep(0., 2.5, d);
+  gl_Position = uVP * vec4(w, 1.);
+}`,Pe=`precision highp float;
+varying float vA; uniform vec3 uCol; void main() { gl_FragColor = vec4(uCol * vA, 1.); }`;var He=3200000,Le=-9,Oe=4;function _e(n,e,o){let l=[],S=()=>l.splice(0).forEach((t)=>t());function b(t,m){let i=e.createProgram();l.push(()=>e.deleteProgram(i));let h=[[e.VERTEX_SHADER,t],[e.FRAGMENT_SHADER,m]];for(let[I,N]of h){let C=e.createShader(I);if(!C)throw Error("no shader");if(e.shaderSource(C,N),e.compileShader(C),e.attachShader(i,C),e.deleteShader(C),!e.getShaderParameter(C,e.COMPILE_STATUS)&&!e.isContextLost())throw Error(e.getShaderInfoLog(C)??"shader failed")}if(e.linkProgram(i),!e.getProgramParameter(i,e.LINK_STATUS)&&!e.isContextLost())throw Error(e.getProgramInfoLog(i)??"program failed");let w={},T={};for(let I=e.getProgramParameter(i,e.ACTIVE_UNIFORMS);I--;){let N=e.getActiveUniform(i,I)?.name;if(N)w[N]=e.getUniformLocation(i,N)??void 0}for(let I=e.getProgramParameter(i,e.ACTIVE_ATTRIBUTES);I--;){let N=e.getActiveAttrib(i,I)?.name;if(N)T[N]=e.getAttribLocation(i,N)}return{program:i,uniforms:w,attributes:T}}function s(t,m=e.ARRAY_BUFFER){let i=e.createBuffer();return l.push(()=>e.deleteBuffer(i)),e.bindBuffer(m,i),e.bufferData(m,t,e.STATIC_DRAW),i}let f=(t)=>s(new Float32Array(t)),u=(t)=>({pos:f(t.pos),nor:f(t.nor),idx:s(new Uint16Array(t.idx),e.ELEMENT_ARRAY_BUFFER),count:t.idx.length});function v(){return{room:b(Re,(window.LOOK.room??[]).reduce((t,[m,i])=>t.replace(m,i),Ae)),glass:b(ue,window.LOOK.glass.reduce((t,[m,i])=>t.replace(m,i),ce)),back:b(ue,Me),shard:b(Te,ce),hall:b(ge,Pe)}}let r;try{r=v()}catch(t){throw S(),t}let p=f([-1,-1,3,-1,-1,3]),A={addition:u(Q.addition()),subtraction:u(Q.subtraction()),multiplication:u(Q.multiplication()),division:u(Q.division())},M=we(),y=u(M),c=s(M.tile),P=ne([te,-1.9,0],0,0,1),L=Ee(),O={pos:f(L.pos),nor:f(L.nor),dir:f(L.dir),spin:f(L.spin),count:L.pos.length/3},x=xe(),z={pos:f(x.pos),portal:f(x.portal),count:x.portal.length},V=e.createTexture(),G=e.createRenderbuffer(),U=e.createFramebuffer();l.push(()=>{e.deleteFramebuffer(U),e.deleteRenderbuffer(G),e.deleteTexture(V)}),e.bindTexture(e.TEXTURE_2D,V),e.texParameteri(e.TEXTURE_2D,e.TEXTURE_WRAP_S,e.CLAMP_TO_EDGE),e.texParameteri(e.TEXTURE_2D,e.TEXTURE_WRAP_T,e.CLAMP_TO_EDGE),e.texParameteri(e.TEXTURE_2D,e.TEXTURE_MIN_FILTER,e.LINEAR),e.texParameteri(e.TEXTURE_2D,e.TEXTURE_MAG_FILTER,e.LINEAR);let B=0,X=0,j=0,q=0;function oe(t,m,i){let h=Math.min(window.devicePixelRatio||1,1.5)*i;h*=Math.min(1,Math.sqrt(He/(t*m*h*h)));let w=Math.max(2,Math.round(t*h)),T=Math.max(2,Math.round(m*h));if(w===B&&T===X)return;B=n.width=w,X=n.height=T,j=Math.ceil(w/2),q=Math.ceil(T/2),e.bindTexture(e.TEXTURE_2D,V),e.texImage2D(e.TEXTURE_2D,0,e.RGBA,j,q,0,e.RGBA,e.UNSIGNED_BYTE,null),e.bindRenderbuffer(e.RENDERBUFFER,G),e.renderbufferStorage(e.RENDERBUFFER,e.DEPTH_COMPONENT16,j,q),e.bindFramebuffer(e.FRAMEBUFFER,U),e.framebufferTexture2D(e.FRAMEBUFFER,e.COLOR_ATTACHMENT0,e.TEXTURE_2D,V,0),e.framebufferRenderbuffer(e.FRAMEBUFFER,e.DEPTH_ATTACHMENT,e.RENDERBUFFER,G),e.bindFramebuffer(e.FRAMEBUFFER,null)}function J(t){let{tile:m,verticesPerTile:i}=M;for(let h=0;h<ve;h++)for(let w=0;w<i;w++)m[(h*i+w)*2]=t[h]??0;e.bindBuffer(e.ARRAY_BUFFER,c),e.bufferData(e.ARRAY_BUFFER,m,e.STATIC_DRAW)}function Y({program:t,uniforms:m}){for(let i=0;i<4;i++)e.disableVertexAttribArray(i);return e.useProgram(t),m}function k(t,m,i){if(t===void 0)return;e.bindBuffer(e.ARRAY_BUFFER,m),e.enableVertexAttribArray(t),e.vertexAttribPointer(t,i,e.FLOAT,!1,0,0)}let E=(t,m)=>t[m]??null;function ee(t){e.uniform3fv(E(t,"uHot"),o.hot),e.uniform3fv(E(t,"uCool"),o.cool),e.uniform3fv(E(t,"uRoom"),o.room)}function a(t,{camera:m,dim:i}){ee(t),e.uniform3fv(E(t,"uEye"),m.eye),e.uniform3fv(E(t,"uBone"),o.bone),e.uniform1f(E(t,"uDim"),i),e.uniform2f(E(t,"uRes"),B,X),e.uniform1i(E(t,"uBack"),0)}function d(t,m){let{attributes:i}=t,{camera:h}=m,w=Y(t);if(e.uniformMatrix4fv(E(w,"uVP"),!1,h.viewProjection),t===r.glass)a(w,m);e.uniform1f(E(w,"uTime"),m.clock),e.uniform1f(E(w,"uShow"),m.tilesShown);let T=(I,N,C)=>{k(i.aPos,I.pos,3),k(i.aNor,I.nor,3);let W=I===y;if(W)k(i.aTile,c,2);else if(i.aTile!==void 0)e.disableVertexAttribArray(i.aTile),e.vertexAttrib2f(i.aTile,0,0);e.uniformMatrix4fv(E(w,"uM"),!1,N),e.uniform2f(E(w,"uLit"),C,1),e.uniform1f(E(w,"uField"),W?1:0),e.bindBuffer(e.ELEMENT_ARRAY_BUFFER,I.idx),e.drawElements(e.TRIANGLES,I.count,e.UNSIGNED_SHORT,0)};if(h.eye[0]<20)for(let{op:I,matrix:N,lit:C}of m.signs)T(A[I],N,C);if(h.eye[0]>10)T(y,P,0)}function R({camera:t,aspect:m,shift:i,dim:h,alarm:w}){let T=Y(r.room);ee(T),k(r.room.attributes.aPos,p,2),e.uniform3fv(E(T,"uEye"),t.eye),e.uniform3fv(E(T,"uR"),t.right),e.uniform3fv(E(T,"uU"),t.up),e.uniform3fv(E(T,"uF"),t.forward),e.uniform2f(E(T,"uTan"),H*m,H),e.uniform1f(E(T,"uShift"),i),e.uniform1f(E(T,"uDim"),h),e.uniform1f(E(T,"uAlarm"),w),e.drawArrays(e.TRIANGLES,0,3)}function _({camera:t,aspect:m,dim:i,alarm:h}){let w=Y(r.hall),[T,,I]=t.eye,N=Math.max(0,Math.ceil((Le-I)/Oe)),C=0.34*i,[W,ze,Be]=o.bone.map((le,ke)=>(le+(o.hot[ke]*1.6-le)*h)*C);k(r.hall.attributes.aPos,z.pos,3),k(r.hall.attributes.aK,z.portal,1),e.uniformMatrix4fv(E(w,"uVP"),!1,t.viewProjection),e.uniform3f(E(w,"uAt"),T<te/2?0:te,0,Le-N*Oe),e.uniform2f(E(w,"uHalf"),2.15*Math.max(0.62,m),2.05),e.uniform1f(E(w,"uEyeZ"),I),e.uniform3f(E(w,"uCol"),W,ze,Be),e.drawArrays(e.TRIANGLES,0,z.count)}function F(t,m){let{attributes:i}=r.shard,h=Y(r.shard);a(h,t),k(i.aPos,O.pos,3),k(i.aNor,O.nor,3),k(i.aDir,O.dir,3),k(i.aSpin,O.spin,3),e.uniformMatrix4fv(E(h,"uVP"),!1,t.camera.viewProjection),e.uniform3fv(E(h,"uAt"),m.at),e.uniform1f(E(h,"uT"),m.spread),e.uniform1f(E(h,"uSize"),m.size),e.uniform2f(E(h,"uLit"),m.lit,m.hot),e.drawArrays(e.TRIANGLES,0,O.count)}function g(t){if(e.enable(e.DEPTH_TEST),e.enable(e.CULL_FACE),e.disable(e.BLEND),e.bindTexture(e.TEXTURE_2D,null),e.bindFramebuffer(e.FRAMEBUFFER,U),e.viewport(0,0,j,q),e.clearColor(0,0,0,0),e.clear(e.COLOR_BUFFER_BIT|e.DEPTH_BUFFER_BIT),e.cullFace(e.FRONT),d(r.back,t),e.bindFramebuffer(e.FRAMEBUFFER,null),e.viewport(0,0,B,X),e.clear(e.COLOR_BUFFER_BIT|e.DEPTH_BUFFER_BIT),e.disable(e.DEPTH_TEST),e.disable(e.CULL_FACE),!window.LOOK.clear)R(t);if(e.enable(e.BLEND),e.blendFunc(e.ONE,e.ONE),!window.LOOK.clear)_(t);if(e.disable(e.BLEND),e.enable(e.DEPTH_TEST),e.bindTexture(e.TEXTURE_2D,V),e.enable(e.CULL_FACE),e.cullFace(e.BACK),d(r.glass,t),t.shards)e.disable(e.CULL_FACE),F(t,t.shards)}return{resize:oe,setTiles:J,draw:g,dispose:S}}class D{value;to;speed=0;constructor(n){this.value=n,this.to=n}step(n,e){let o=2/e,l=o*n,S=1/(1+l+0.48*l*l+0.235*l*l*l),b=this.value-this.to,s=(this.speed+o*b)*n;if(this.speed=(this.speed-o*s)*S,this.value=this.to+(b+s)*S,Math.abs(this.value-this.to)<0.0004&&Math.abs(this.speed)<0.004)return this.snap(),!1;return!0}snap(){this.value=this.to,this.speed=0}}var De=window.LOOK,Xe=De.colours,Fe=900,Ie=K.sprint.pos[2],We=40,Ne=720,je=0.19,qe=0.15;function Ye(){let n={x:new D(0),y:new D(0),z:new D(12),yaw:new D(0),pitch:new D(0),shift:new D(0),dim:new D(1),alarm:new D(0),tiles:new D(0)},e=ie.map((a,d)=>({op:a,on:!0,hover:!1,slot:void 0,springs:{x:new D(-4.5+d*3),y:new D(1),z:new D(0),turnY:new D(0),turnX:new D(0),scale:new D(1),lit:new D(1)}})),o="sprint",l={width:1,height:1},S=[],b=[0,0],s=null,f=null,u=null,v=null,r=null,p=!0,A=0,M=0,y=0,c=0,P=1;function L(){let a=f?.clientWidth||window.innerWidth||1,d=f?.clientHeight||window.innerHeight||1;return{width:a,height:d,aspect:a/d}}function O(){return window.innerWidth>Fe||L().aspect>1.5}function x(){let{width:a,height:d}=L();u?.resize(a,d,P)}function z(){let{pos:a,look:d,shift:R,dim:_,narrowDim:F=_*0.6,fixed:g}=K[o],t=window.innerWidth>Fe,m=g?1:Math.min(2.2,Math.max(1,1.2/L().aspect)),[i,h,w]=a.map((C,W)=>d[W]+(C-d[W])*m),[T,I,N]=[d[0]-i,d[1]-h,d[2]-w];n.x.to=i,n.y.to=h,n.z.to=w,n.yaw.to=Math.atan2(-T,-N),n.pitch.to=Math.atan2(I,Math.hypot(T,N)),n.shift.to=O()?R:0,n.dim.to=t||g?_:F,n.tiles.to=o==="quiz-results"?1:0}function V(){let{aspect:a}=L();if(o==="sprint")l=L();let{width:d,height:R}=l;for(let{on:_,hover:F,slot:g,springs:t}of e){let m=_?1.1:-2.4;if(t.z.to=m+(F?0.45:0),t.lit.to=(_?1:0)+(F?0.18:0),t.turnY.to=(_?0:0.95)+b[0]*0.22,t.turnX.to=(_?0:0.2)+b[1]*0.16,!g)continue;let i=(Ie-m)*H;t.x.to=(g.x/d*2-1)*i*a,t.y.to=(1-g.y/R*2)*i,t.scale.to=Math.min(g.h/R*0.74,g.w/d*a*0.66)*i}}function G(){for(let a of Object.values(n))a.snap();for(let a of e)for(let d of Object.values(a.springs))d.snap()}function U(){if(!u)return;z(),V(),B()}function B(){if(u&&!A&&!document.hidden)A=requestAnimationFrame(oe)}function X(){cancelAnimationFrame(A),A=0,M=0}function j(a){let d=!1;for(let R of Object.values(n))d=R.step(a,je)||d;for(let R of e)for(let _ of Object.values(R.springs))d=_.step(a,qe)||d;return d}function q(a){if(c=a>We&&a<200?c+1:Math.max(0,c-0.5),c>30&&P>0.55)P-=0.2,c=0,x()}function oe(a){if(A=0,!u)return;if(p)G(),p=!1;if(v?.matches){G(),s=null,M=0,J(a);return}let d=M?a-M:16,R=Math.min(0.05,d/1000);M=a;let _=j(R);if(s!==null&&a-s>=Ne)s=null;let F=K[o].alive===!0&&window.scrollY<window.innerHeight;if(F)y+=R;if(q(d),J(a),_||s!==null||F)B();else M=0}function J(a){let{height:d,aspect:R}=L(),_=n.shift.value,F=K[o].scrolls?window.scrollY*2/d:0,g=0;if(o==="sprint")g=window.scrollY*2*Ie*H/d;else if(!F)g=Math.min(1.6,window.scrollY*0.0012);let t=[n.x.value,n.y.value-g,n.z.value],m=fe(t,n.yaw.value,n.pitch.value,_,F,R);u?.draw({camera:m,aspect:R,shift:_,dim:n.dim.value,alarm:n.alarm.value,clock:y,tilesShown:n.tiles.value,signs:e.map(({op:i,springs:h},w)=>{let T=y*0.8+w*1.7;return{op:i,lit:h.lit.value,matrix:ne([h.x.value,h.y.value+Math.sin(T)*0.045,h.z.value],h.turnY.value+Math.sin(T*0.7)*0.09,h.turnX.value+Math.cos(T*0.6)*0.05,h.scale.value*(i==="multiplication"?1.12:1))}}),shards:Y(a,m,R)})}function Y(a,{eye:d,forward:R,right:_,up:F},g){if(s===null)return null;let t=Math.min(1,Math.max(0,(a-s)/Ne)),m=9,i=O()?-(n.shift.value+0.55)*m*H*g:0,h=(w)=>d[w]+R[w]*m+_[w]*i+F[w]*0.5;return{at:[h(0),h(1),h(2)],spread:Math.pow(1-t,2.4),size:1.3,lit:0.5,hot:0}}function k(a){if(document.body.classList.remove("nogl"),new URLSearchParams(window.location.search).has("nogl")){document.body.classList.add("nogl");return}try{let d=a.getContext("webgl",{alpha:!!De.clear,antialias:!0,powerPreference:"high-performance"});if(!d)throw Error("no WebGL");if(d.isContextLost())throw Error("context lost");u=_e(a,d,Xe)}catch(d){console.warn("3D scene off:",d instanceof Error?d.message:d),document.body.classList.add("nogl");return}p=!0,x(),u.setTiles(S),U()}function E(){X(),u?.dispose(),u=null}function ee(a){r?.();let d=new AbortController,{signal:R}=d,_=window.matchMedia("(prefers-reduced-motion: reduce)");f=a,v=_,a.addEventListener("webglcontextlost",(g)=>{g.preventDefault(),E(),document.body.classList.add("nogl")},{signal:R}),a.addEventListener("webglcontextrestored",()=>k(a),{signal:R}),document.addEventListener("visibilitychange",()=>document.hidden?X():B(),{signal:R}),window.addEventListener("resize",()=>{x(),U()},{signal:R}),window.addEventListener("scroll",B,{passive:!0,signal:R}),window.addEventListener("pointermove",(g)=>{if(o!=="sprint"||_.matches||g.pointerType!=="mouse")return;if(b=[g.clientX/window.innerWidth*2-1,g.clientY/window.innerHeight*2-1],u)V()},{passive:!0,signal:R}),_.addEventListener("change",()=>{b=[0,0],U()},{signal:R}),k(a);let F=()=>{if(r!==F)return;r=null,d.abort(),E(),f=null,v=null,document.body.classList.remove("nogl")};return r=F,F}return{mount:ee,goTo(a){o=a,b=[0,0],n.alarm.to=0,U()},position(a){return K[a].pos},signs(a){for(let{op:d,on:R,hover:_,slot:F}of a){let g=e.find((t)=>t.op===d);if(!g)continue;if(R!==void 0)g.on=R;if(_!==void 0)g.hover=_;if(F)g.slot=F}if(a.some(({slot:d})=>d))l=L();if(!u)return;V(),B()},assemble(){if(!u)return;s=performance.now(),B()},urgent(a){n.alarm.to=a?1:0,B()},tiles(a){S=a,u?.setTiles(a),B()}}}var Z=Ye();var Ke=document.querySelector(".signs"),de=[...Ke.querySelectorAll(".sign")],$e=(n)=>{let e=n.offsetWidth/2,o=n.offsetHeight/2;for(let l=n;l instanceof HTMLElement;l=l.offsetParent)e+=l.offsetLeft,o+=l.offsetTop;return{x:e,y:o,w:n.offsetWidth,h:n.offsetHeight}},me=()=>Z.signs(de.map((n)=>({op:n.dataset.op,slot:$e(n.querySelector(".space"))})));for(let n of de){let e=n.dataset.op;n.onpointerenter=()=>Z.signs([{op:e,hover:!0}]),n.onpointerleave=()=>Z.signs([{op:e,hover:!1}]),n.onclick=()=>{let o=n.getAttribute("aria-pressed")!=="true";n.setAttribute("aria-pressed",String(o)),Z.signs([{op:e,on:o}])}}var Ce=[...document.querySelectorAll(".preset")];Ce.forEach((n)=>n.addEventListener("click",()=>Ce.forEach((e)=>e.setAttribute("aria-pressed",String(e===n)))));var Ue=new ResizeObserver(me);Ue.observe(document.getElementById("app"));de.forEach((n)=>Ue.observe(n.querySelector(".space")));me();Z.mount(document.getElementById("scene"));window.addEventListener("resize",()=>requestAnimationFrame(me));})();
+</script>
+</body>
+</html>
